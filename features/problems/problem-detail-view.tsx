@@ -44,7 +44,7 @@ export function ProblemDetailView({ problem, languages = [] }: ProblemDetailView
   return (
     <div className="grid gap-6">
       <PageHeader
-        eyebrow={`#${problem.id} · ${problem.slug}`}
+        eyebrow={`#${problem.id}`}
         title={problem.title}
         actions={
           <>

@@ -5,7 +5,7 @@ import { buildSubmission } from "@/lib/mock/builders";
 
 const statuses: JudgeStatus[] = [
   "queued",
-  "compiling",
+  "frozen",
   "running",
   "accepted",
   "wrong_answer",
@@ -22,7 +22,7 @@ describe("submission lifecycle", () => {
   it("maps every judge status to its universal verdict label", () => {
     expect(statuses.map(verdictLabel)).toEqual([
       "Queued",
-      "Compiling",
+      "Frozen",
       "Running",
       "Accepted",
       "Wrong Answer",
@@ -59,7 +59,7 @@ describe("submission lifecycle", () => {
     const running = buildSubmission({ status: "running" });
     const accepted = buildSubmission({ status: "accepted" });
 
-    expect(buildSubmissionTimeline(running).map((state) => state.status)).toEqual(["queued", "compiling", "running"]);
-    expect(buildSubmissionTimeline(accepted).map((state) => state.status)).toEqual(["queued", "compiling", "running", "accepted"]);
+    expect(buildSubmissionTimeline(running).map((state) => state.status)).toEqual(["queued", "running"]);
+    expect(buildSubmissionTimeline(accepted).map((state) => state.status)).toEqual(["queued", "running", "accepted"]);
   });
 });

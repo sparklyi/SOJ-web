@@ -14,9 +14,7 @@ export const StatementPreview = memo(function StatementPreview({ value, pending 
           <h2 className="text-xl font-semibold text-soj-text">{t("authoring.preview")}</h2>
           <p className="mt-2 text-xs text-soj-muted">{t("authoring.previewHint")}</p>
         </header>
-        <PreviewText title={t("authoring.description")} text={value.description} />
-        <PreviewText title={t("authoring.inputDescription")} text={value.inputDescription} />
-        <PreviewText title={t("authoring.outputDescription")} text={value.outputDescription} />
+        <PreviewText title={t("authoring.content")} text={value.content} />
         {value.samples.length > 0 ? (
           <section className="grid min-w-0 gap-4 border-t border-soj-line/55 pt-4" aria-label={t("authoring.samples")}>
             <h3 className="text-sm font-semibold text-soj-text">{t("authoring.samples")}</h3>
@@ -36,7 +34,6 @@ export const StatementPreview = memo(function StatementPreview({ value, pending 
             ))}
           </section>
         ) : null}
-        {value.hint ? <PreviewText title={t("authoring.hint")} text={value.hint} /> : null}
         {value.source ? <p className="break-words text-xs text-soj-muted">{t("authoring.source")}: {value.source}</p> : null}
       </aside>
     </div>

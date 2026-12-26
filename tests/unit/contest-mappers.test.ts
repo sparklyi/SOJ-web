@@ -15,6 +15,7 @@ function contestResponse(overrides: Partial<ContestResponse> = {}): ContestRespo
     status: "draft",
     registered: false,
     current_user_roles: [],
+    current_user_permissions: [],
     start_at: "2030-01-01T10:00:00Z",
     end_at: "2030-01-01T12:00:00Z",
     freeze_at: "2030-01-01T11:00:00Z",

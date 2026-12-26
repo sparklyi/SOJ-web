@@ -1,25 +1,15 @@
 import { describe, expect, it } from "vitest";
-import {
-  contestRoles,
-  fullAccessRoles,
-  globalRoles,
-  isContestRole,
-  isGlobalRole,
-  isPermission,
-  isRole,
-  permissions,
-  roles,
-} from "@/lib/auth/permissions";
-import { permissionsForRoles } from "@/lib/mock/role-permissions";
+import { isPermission, isRole, permissions } from "@/lib/auth/permissions";
+import { contestRoles, globalRoles, permissionsForRoles, roles, roleScope } from "@/lib/mock/role-permissions";
 
 describe("role and permission catalog", () => {
-  it("mirrors the backend role split", () => {
+  it("keeps global and contest mock grants separate", () => {
     expect(globalRoles).toEqual(["user", "author", "reviewer", "operator", "admin", "root"]);
     expect(contestRoles).toEqual(["contest_staff", "contest_manager", "contest_judge"]);
     expect(roles).toEqual([...globalRoles, ...contestRoles]);
   });
 
-  it("publishes the phase-one permission catalog", () => {
+  it("defines the application permission catalog", () => {
     expect(permissions).toHaveLength(19);
     expect(new Set(permissions).size).toBe(permissions.length);
     expect(permissions).toContain("system.manage");
@@ -32,9 +22,9 @@ describe("role and permission catalog", () => {
     expect(permissions).not.toContain("contest.join");
   });
 
-  it("grants every permission to full access roles", () => {
-    for (const role of fullAccessRoles) {
-      expect(permissionsForRoles(role)).toEqual([...permissions]);
+  it("grants only global permissions to seeded administrators", () => {
+    for (const role of ["admin", "root"]) {
+      expect(permissionsForRoles(role)).toEqual(permissions.filter((p) => !["contest.read", "contest.judge", "contest.manage"].includes(p)));
     }
   });
 
@@ -53,12 +43,13 @@ describe("role and permission catalog", () => {
   });
 
   it("separates global roles from contest roles", () => {
-    expect(isGlobalRole("admin")).toBe(true);
-    expect(isGlobalRole("contest_manager")).toBe(false);
-    expect(isContestRole("contest_manager")).toBe(true);
-    expect(isContestRole("admin")).toBe(false);
+    expect(roleScope("admin")).toBe("global");
+    expect(roleScope("contest_manager")).toBe("contest");
     expect(isRole("contest_judge")).toBe(true);
-    expect(isRole("intruder")).toBe(false);
+    expect(isRole("club_judge2")).toBe(true);
+    expect(isRole("constructor")).toBe(true);
+    expect(permissionsForRoles("constructor")).toEqual([]);
+    expect(isRole("Invalid code")).toBe(false);
     expect(isPermission("contest.create")).toBe(true);
     expect(isPermission("problem.solve")).toBe(false);
   });

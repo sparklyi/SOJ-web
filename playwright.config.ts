@@ -1,22 +1,25 @@
 import { defineConfig, devices } from "@playwright/test";
 
+const port = Number(process.env.SOJ_WEB_PORT ?? 3000);
+if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("Invalid SOJ_WEB_PORT");
+const baseURL = `http://127.0.0.1:${port}`;
+
 export default defineConfig({
   testDir: "./tests/e2e",
   fullyParallel: false,
   workers: 1,
   reporter: "list",
   use: {
-    baseURL: "http://127.0.0.1:3000",
+    baseURL,
     trace: "on-first-retry",
   },
   webServer: {
-    // CI serves a production build (the workflow runs `npm run build` first) so
-    // the suite does not pay the dev server's on-demand route compilation,
-    // which used to be most of the e2e step. Locally the dev server keeps
-    // iteration fast.
-    command: process.env.CI ? "npm run start" : "npm run dev",
-    url: "http://127.0.0.1:3000",
-    reuseExistingServer: !process.env.CI,
+    // Serve the same standalone bundle and static assets as deploy-web.yml.
+    command: process.env.CI
+      ? `cp -R public .next/standalone/ && cp -R .next/static .next/standalone/.next/ && HOSTNAME=127.0.0.1 PORT=${port} node .next/standalone/server.js`
+      : `npm run dev -- -H 127.0.0.1 -p ${port}`,
+    url: baseURL,
+    reuseExistingServer: !process.env.CI && !process.env.SOJ_WEB_PORT,
     timeout: 120_000,
   },
   projects: [

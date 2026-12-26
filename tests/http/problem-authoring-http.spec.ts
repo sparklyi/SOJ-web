@@ -8,7 +8,7 @@ const templateArchive = join(process.cwd(), "public", "examples", "testcases.zip
 const backendDir = process.env.SOJ_BACKEND_DIR ?? join(process.cwd(), "..", "SOJ");
 const composeFile = join(backendDir, "deploy", "docker-compose.yaml");
 
-test("real backend parses the template archive and gates review on a passing check", async ({ page }) => {
+test("real backend parses the template archive and supports stateless validation before review", async ({ page }) => {
   const run = Date.now();
   const broken = brokenArchive();
 
@@ -16,33 +16,36 @@ test("real backend parses the template archive and gates review on a passing che
     await page.goto("/auth/register");
     await page.getByLabel("Email").fill(`http-author-${run}@example.com`);
     await page.getByLabel("Username").fill(`http-author-${run}`);
-    await page.getByLabel("Password").fill("Passw0rd!");
+    await page.getByLabel("Password").fill(crypto.randomUUID());
     await page.getByRole("button", { name: "Create account" }).click();
     await expect(page).toHaveURL(/\/me$/);
 
-    // 真实后端把建题权限绑在 author 角色上，注册只发 user 角色；这与 mock 注册即
-    // 作者不同。这里通过部署自带的 postgres 授一次 author，等价于管理员在
-    // /admin/users 上的授权（角色按请求从库里读，无需重新登录）。
+    // Grant the isolated test account a database-backed global author role.
     grantAuthorRole(`http-author-${run}@example.com`);
 
     await page.goto("/manage/problems");
     await page.getByRole("link", { name: "New problem" }).click();
     await expect(page).toHaveURL(/\/manage\/problems\/new$/);
     await page.getByLabel("Title").fill("HTTP Author Flow");
+    await page.getByText("Advanced settings", { exact: true }).click();
+    await page.getByLabel("Tags", { exact: true }).fill("中文, C++, C#");
     await page.getByRole("button", { name: "Create and continue" }).click();
     await expect(page).toHaveURL(/\/manage\/problems\/\d+\?step=statement$/);
     const problemId = Number(new URL(page.url()).pathname.split("/").at(-1));
 
-    await page.getByLabel("Description", { exact: true }).fill("Return the sum of two integers.");
-    await page.getByLabel("Input description").fill("Two integers.");
-    await page.getByLabel("Output description").fill("Their sum.");
+    const content = "Return the sum of two integers.\n\n## Input\nTwo integers.\n\n## Output\nTheir sum.";
+    await page.getByLabel("Statement (Markdown)", { exact: true }).fill(content);
     await page.getByLabel("Sample 1 input").fill("1 1");
     await page.getByLabel("Sample 1 output").fill("2");
     await page.getByRole("button", { name: "Save statement" }).click();
-    await expect(page.getByText("Statement version saved.")).toBeVisible();
+    await expect(page.getByText("Statement saved.")).toBeVisible();
 
     // 题面已就绪、还没有测试集：flow 落在 testcase，blocker 点名该步。
     const afterStatement = await fetchAuthoringState(page, problemId);
+    expect(afterStatement.statement).toMatchObject({ content, samples: [{ input: "1 1", output: "2" }] });
+    expect(afterStatement.problem.tags.map((tag) => tag.name).sort()).toEqual(["C#", "C++", "中文"]);
+    expect(new Set(afterStatement.problem.tags.map((tag) => tag.id)).size).toBe(3);
+    expect(afterStatement.flow.steps.map((step) => step.key)).toEqual(["create", "statement", "testcase", "review"]);
     expect(afterStatement.publishable).toBe(false);
     expect(afterStatement.blockers.map((blocker) => [blocker.code, blocker.step])).toContainEqual(["problem.testcase_required", "testcase"]);
     expect(afterStatement.flow.current_step).toBe("testcase");
@@ -61,21 +64,24 @@ test("real backend parses the template archive and gates review on a passing che
     await expect(page.getByText("Testcase archive uploaded.")).toBeVisible();
     await expect(page.getByText("Parsed 2 cases.")).toBeVisible();
 
-    // 测试集就绪、还没有校验：flow 落在 check，blocker 点名该步。
     const beforeCheck = await fetchAuthoringState(page, problemId);
-    expect(beforeCheck.publishable).toBe(false);
-    expect(beforeCheck.blockers.map((blocker) => [blocker.code, blocker.step])).toContainEqual(["problem.check_required", "check"]);
-    expect(beforeCheck.flow.current_step).toBe("check");
-
-    await page.getByRole("button", { name: "Validation" }).click();
+    expect(beforeCheck.publishable).toBe(true);
+    expect(beforeCheck.blockers).toEqual([]);
+    expect(beforeCheck.flow.current_step).toBe("review");
+    expect(beforeCheck.testcase_set).toMatchObject({ case_count: 2, is_current: true });
+    expect(beforeCheck.testcase_set.uploaded_by_user_id).toBeGreaterThan(0);
+    const response = page.waitForResponse((res) => res.url().endsWith(`/problems/${problemId}/checks`));
     await page.getByRole("button", { name: "Run validation" }).click();
-    await expect(page.getByText("The current versions passed validation.")).toBeVisible();
-
-    // 校验通过后没有 blocker，flow 推进到提审。
+    expect((await response).status()).toBe(200);
+    const { data: check } = await (await response).json();
+    expect(check).toMatchObject({ problem_id: problemId, testcase_set_id: beforeCheck.testcase_set.id, summary: { valid: true, case_count: 2 } });
+    expect(Object.keys(check).sort()).toEqual(["findings", "problem_id", "summary", "testcase_set_id"]);
+    await expect(page.getByText("Validation passed.")).toBeVisible();
     const afterCheck = await fetchAuthoringState(page, problemId);
-    expect(afterCheck.publishable).toBe(true);
-    expect(afterCheck.blockers).toEqual([]);
-    expect(afterCheck.flow.current_step).toBe("review");
+    expect(afterCheck).toEqual(beforeCheck);
+    await page.reload();
+    await expect(page.getByRole("button", { name: "Run validation" })).toBeVisible();
+    await expect(page.getByText("Validation passed.")).toHaveCount(0);
 
     await page.getByRole("button", { name: "Review" }).click();
     await page.getByRole("button", { name: "Submit for review" }).click();
@@ -87,7 +93,10 @@ test("real backend parses the template archive and gates review on a passing che
 });
 
 type AuthoringProbe = {
-  flow: { current_step: string; remaining: number };
+  problem: { tags: Array<{ id: number; name: string }> };
+  statement: { content: string; samples: Array<{ input: string; output: string }> };
+  testcase_set: { id: number; uploaded_by_user_id: number };
+  flow: { current_step: string; remaining: number; steps: Array<{ key: string }> };
   publishable: boolean;
   blockers: Array<{ code: string; step: string }>;
 };
@@ -115,17 +124,18 @@ function grantAuthorRole(email: string) {
       "exec",
       "-T",
       "postgres",
-      "psql",
-      "-U",
-      "soj",
-      "-d",
-      "soj",
-      "-v",
-      "ON_ERROR_STOP=1",
+      "sh",
       "-c",
-      `INSERT INTO user_role_assignments (user_id, role_code, granted_at) SELECT id, 'author', now() FROM users WHERE email = '${email}' ON CONFLICT DO NOTHING;`,
+      'exec psql -X -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 -v author_email="$1"',
+      "sh",
+      email,
     ],
-    { stdio: "inherit" },
+    {
+      input: `INSERT INTO role_assignments (user_id, role_id)
+        SELECT u.id, r.id FROM users u CROSS JOIN roles r
+        WHERE u.email = :'author_email' AND r.code = 'author' AND r.scope = 1
+        ON CONFLICT DO NOTHING;`,
+    },
   );
 }
 

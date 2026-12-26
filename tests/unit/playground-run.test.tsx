@@ -103,6 +103,32 @@ describe("useRun", () => {
     expect(screen.getByTestId("stdout")).toHaveTextContent("late");
   });
 
+  it.each([false, true])("prompts a rerun on an expired result (manual lookup: %s)", async (manual) => {
+    runsCreate.mockResolvedValue(runFixture({ status: "queued" }));
+    runsGet.mockResolvedValue(runFixture({ status: "running" }));
+    const expired = new ApiError("Run missing", "run.not_found", 404);
+    if (!manual) runsGet.mockRejectedValue(expired);
+    renderWithLocale(<Harness deadlineMs={manual ? 20 : 2_000} />);
+    fireEvent.click(screen.getByText("go"));
+    if (manual) {
+      await waitFor(() => expect(screen.getByTestId("status")).toHaveTextContent("stillRunning"));
+      runsGet.mockRejectedValue(expired);
+      fireEvent.click(screen.getByText("more"));
+    }
+    await waitFor(() => expect(screen.getByTestId("error")).toHaveTextContent("This result has expired. Run your code again."));
+    expect(runsCreate).toHaveBeenCalledTimes(1);
+    runsCreate.mockResolvedValue(runFixture({ status: "accepted", stdout: "fresh" }));
+    fireEvent.click(screen.getByText("go"));
+    await waitFor(() => expect(screen.getByTestId("stdout")).toHaveTextContent("fresh"));
+  });
+
+  it("keeps a missing problem distinct from an expired run", async () => {
+    runsCreate.mockRejectedValue(new ApiError("Problem missing", "problem.not_found", 404));
+    renderWithLocale(<Harness deadlineMs={20} />);
+    fireEvent.click(screen.getByText("go"));
+    await waitFor(() => expect(screen.getByTestId("error")).toHaveTextContent("Problem missing"));
+  });
+
   it("reports a request failure as an error, not as a verdict", async () => {
     runsCreate.mockRejectedValue(new Error("run.user_limit_exceeded"));
 

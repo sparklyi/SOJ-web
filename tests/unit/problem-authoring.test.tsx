@@ -1,9 +1,15 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { I18nProvider } from "@/components/providers/i18n-provider";
-import { CheckStep } from "@/features/problems/authoring/steps/check-step";
+import { ProblemValidation } from "@/features/problems/authoring/steps/problem-validation";
 import { ReviewStep } from "@/features/problems/authoring/steps/review-step";
 import type { ProblemAuthoringState } from "@/lib/api/types";
+
+const runCheck = vi.fn();
+vi.mock("@/components/providers/auth-provider", () => ({
+  useAuth: () => ({ user: { id: 7 }, can: (permission: string) => permission === "problem.submit_review" }),
+}));
+vi.mock("@/lib/api/client", () => ({ createBrowserApiClient: () => ({ problems: { runCheck } }) }));
 
 describe("problem authoring steps", () => {
   it("shows backend publish blockers and disables review submission", () => {
@@ -13,7 +19,7 @@ describe("problem authoring steps", () => {
       </I18nProvider>,
     );
 
-    expect(screen.getByText("The current testcase set has validation errors.")).toBeInTheDocument();
+    expect(screen.getByText("A current testcase set is required before review.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Submit for review" })).toBeDisabled();
   });
 
@@ -37,29 +43,28 @@ describe("problem authoring steps", () => {
     expect(screen.getByRole("button", { name: "Review in progress" })).toBeDisabled();
   });
 
-  it("localizes check findings and interpolates the file name", () => {
-    render(
-      <I18nProvider locale="en">
-        <CheckStep state={authoringState(false)} busy={false} onRun={vi.fn()} />
-      </I18nProvider>,
-    );
-
-    expect(screen.getByText("Checking statement v1 and testcase set v2.")).toBeInTheDocument();
-    expect(screen.getByText("input1.txt has no matching output.")).toBeInTheDocument();
+  it("localizes on-demand findings and invalidates results when the archive changes", async () => {
+    runCheck.mockResolvedValue({ summary: { valid: false, caseCount: 2, errorCount: 1, warningCount: 0 }, findings: [{ severity: "error", code: "testcase.output_missing", message: "missing output", file: "input1.txt" }] });
+    const panel = (key: number) => <I18nProvider locale="en"><ProblemValidation key={key} problemId={1} busy={false} onBusyChange={vi.fn()} /></I18nProvider>;
+    const view = render(panel(9));
+    expect(screen.queryByText("Validation failed.")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Run validation" }));
+    expect(await screen.findByText("input1.txt has no matching output.")).toBeInTheDocument();
+    expect(screen.getByText("Validation failed.")).toBeVisible();
+    view.rerender(panel(10));
+    expect(screen.queryByText("Validation failed.")).not.toBeInTheDocument();
+    expect(runCheck).toHaveBeenCalledTimes(1);
   });
 
-  it("tells the author to run validation when a testcase set exists but no check has run", () => {
-    const state = authoringState(true);
-    state.latestCheck = undefined;
-    render(
-      <I18nProvider locale="en">
-        <CheckStep state={state} busy={false} onRun={vi.fn()} />
-      </I18nProvider>,
-    );
-
-    expect(screen.getByText("Not checked yet. Run validation to compare the current versions.")).toBeInTheDocument();
-    // 已经有了测试集，不该再提示先上传测试集。
-    expect(screen.queryByText("Upload a testcase set before running a check.")).not.toBeInTheDocument();
+  it("discards the previous success when a new validation request fails", async () => {
+    runCheck.mockResolvedValueOnce({ summary: { valid: true, caseCount: 2, errorCount: 0, warningCount: 0 }, findings: [] });
+    runCheck.mockRejectedValueOnce(new Error("Storage unavailable"));
+    render(<I18nProvider locale="en"><ProblemValidation problemId={1} busy={false} onBusyChange={vi.fn()} /></I18nProvider>);
+    fireEvent.click(screen.getByRole("button", { name: "Run validation" }));
+    expect(await screen.findByText("Validation passed.")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Run validation" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Storage unavailable");
+    expect(screen.queryByText("Validation passed.")).not.toBeInTheDocument();
   });
 });
 
@@ -68,11 +73,10 @@ function authoringState(valid: boolean, publicationStatus: ProblemAuthoringState
     problem: {
       id: 1,
       title: "Shortest Path",
-      slug: "shortest-path",
       difficulty: "medium",
       visibility: "private",
       publicationStatus,
-      tags: ["graphs"],
+      tags: [{ id: 1, name: "graphs" }],
       timeLimitMs: 1000,
       memoryLimitKb: 262144,
       ownerUserId: 7,
@@ -81,55 +85,32 @@ function authoringState(valid: boolean, publicationStatus: ProblemAuthoringState
     },
     statement: {
       problemId: 1,
-      version: 1,
       title: "Shortest Path",
-      description: "Find a path.",
-      inputDescription: "Input",
-      outputDescription: "Output",
+      content: "Find a path.",
       samples: [],
-      hint: "",
       source: "",
     },
     testcaseSet: {
       id: 9,
       problemId: 1,
-      version: 2,
       checksumSha256: "abc",
       sizeBytes: 1024,
       caseCount: 2,
       isCurrent: true,
-      createdAt: "2026-07-02T00:00:00Z",
-    },
-    latestCheck: {
-      id: 10,
-      problemId: 1,
-      testcaseSetId: 9,
-      status: "completed",
-      createdAt: "2026-07-03T00:00:00Z",
-      summary: {
-        caseCount: 2,
-        findingCount: valid ? 0 : 1,
-        errorCount: valid ? 0 : 1,
-        warningCount: 0,
-        infoCount: 0,
-        storageReadable: true,
-        zipReadable: true,
-        valid,
-      },
-      findings: valid ? [] : [{ id: 1, severity: "error", code: "testcase.output_missing", message: "missing output", testcaseKey: "input1.txt" }],
+      uploadedByUserId: 7,
+      uploadedAt: "2026-07-02T00:00:00Z",
     },
     flow: {
-      currentStep: valid ? "review" : "check",
+      currentStep: valid ? "review" : "testcase",
       remaining: valid ? 1 : 2,
       steps: [
         { key: "create", status: "done" },
         { key: "statement", status: "done" },
-        { key: "testcase", status: "done" },
-        { key: "check", status: valid ? "done" : "todo" },
-        { key: "review", status: valid ? "todo" : "todo" },
+        { key: "testcase", status: valid ? "done" : "todo" },
+        { key: "review", status: "todo" },
       ],
     },
     publishable: valid,
-    blockers: valid ? [] : [{ code: "problem.check_failed", message: "The current testcase set has validation errors.", step: "check" }],
+    blockers: valid ? [] : [{ code: "problem.testcase_required", message: "A current testcase set is required before review.", step: "testcase" }],
   };
 }

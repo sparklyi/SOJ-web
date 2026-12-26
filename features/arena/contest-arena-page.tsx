@@ -21,7 +21,9 @@ export function ContestArenaPage({ contest, events, scoreboard }: ContestArenaPa
   const keyEvents = events.slice(0, 5);
   const leader = scoreboard.rows[0];
   const topRows = scoreboard.rows.slice(0, 5);
-  const frozen = scoreboard.view === "frozen" || contest.status === "frozen";
+  const final = scoreboard.view === "final";
+  const frozen = scoreboard.view ? scoreboard.view === "frozen" : contest.status === "frozen";
+  const hasMovement = scoreboard.rows.some((row) => row.movement !== undefined);
   const movementTotal = scoreboard.rows.reduce((sum, row) => sum + Math.abs(row.movement ?? 0), 0);
 
   return (
@@ -35,10 +37,10 @@ export function ContestArenaPage({ contest, events, scoreboard }: ContestArenaPa
             <div>
               <div className="flex flex-wrap gap-2">
                 <StatusPill tone="accent">{t("arena.label")}</StatusPill>
-                <StatusPill tone={frozen ? "warning" : "accent"}>{frozen ? t("status.frozen") : t("status.live")}</StatusPill>
+                <StatusPill tone={frozen ? "warning" : "accent"}>{final ? t("contests.scoreboard.final") : frozen ? t("status.frozen") : t("status.live")}</StatusPill>
                 <StatusPill tone="info">{t("status.acm")}</StatusPill>
               </div>
-              <h1 className="mt-5 text-6xl font-semibold leading-none tracking-tight md:text-8xl">{t("arena.liveBoard")}</h1>
+              <h1 className="mt-5 text-6xl font-semibold leading-none tracking-tight md:text-8xl">{final ? t("contests.scoreboard.title") : t("arena.liveBoard")}</h1>
               <p className="mt-5 max-w-2xl text-lg leading-8 text-soj-muted">{t("arena.broadcastDescription", { title: contest.title })}</p>
             </div>
 
@@ -48,7 +50,7 @@ export function ContestArenaPage({ contest, events, scoreboard }: ContestArenaPa
                 <div className="mt-4 font-mono text-8xl font-semibold leading-none text-soj-accent">{leader?.rank ?? "-"}</div>
                 <div className="mt-3 flex items-end justify-between gap-4">
                   <div className="text-3xl font-semibold text-soj-text">{leader?.handle ?? t("arena.noRank")}</div>
-                  {leader ? <RankMovement delta={leader.movement ?? 0} /> : null}
+                  {leader?.movement !== undefined ? <RankMovement delta={leader.movement} /> : null}
                 </div>
               </div>
               <div className="soj-arena-track">
@@ -60,7 +62,7 @@ export function ContestArenaPage({ contest, events, scoreboard }: ContestArenaPa
           </div>
 
           <aside className="grid content-start gap-4">
-            <div className="soj-arena-clock p-5">
+            {!final ? <div className="soj-arena-clock p-5">
               <div className="flex items-center justify-between gap-3">
                 <span className="text-sm text-soj-muted">{t("arena.freezeCountdown")}</span>
                 <StatusPill tone={frozen ? "warning" : "accent"}>{frozen ? t("arena.active") : t("arena.open")}</StatusPill>
@@ -70,12 +72,12 @@ export function ContestArenaPage({ contest, events, scoreboard }: ContestArenaPa
                 until={frozen ? contest.endsAt : contest.freezeAt}
                 className="mt-5 block text-6xl font-semibold leading-none tracking-tight text-soj-text"
               />
-            </div>
+            </div> : null}
             {/* 「模式 ACM」曾经在这里又占一格，而页头已经有一枚 ACM 胶囊。 */}
             <div className="grid grid-cols-3 gap-3">
               <ArenaMetric label={t("arena.accepted")} value={String(acceptedEvents.length)} tone="success" />
               <ArenaMetric label={t("arena.teams")} value={String(scoreboard.rows.length)} />
-              <ArenaMetric label={t("arena.movement")} value={String(movementTotal)} tone={movementTotal > 0 ? "accent" : "muted"} />
+              {hasMovement ? <ArenaMetric label={t("arena.movement")} value={String(movementTotal)} tone={movementTotal > 0 ? "accent" : "muted"} /> : null}
             </div>
             <ArenaTicker events={keyEvents} t={t} />
           </aside>
@@ -106,7 +108,7 @@ function TopRankLane({ row, t }: { row: ScoreboardModel["rows"][number]; t: Tran
         <div className="font-mono text-2xl text-soj-accent">{row.solved}</div>
         <div className="text-xs text-soj-muted">{t("arena.solved")}</div>
       </div>
-      <RankMovement delta={row.movement ?? 0} />
+      {row.movement !== undefined ? <RankMovement delta={row.movement} /> : null}
     </div>
   );
 }

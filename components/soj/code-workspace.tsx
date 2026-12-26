@@ -13,7 +13,6 @@ import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
 import { tags } from "@lezer/highlight";
 import type { JudgeLanguage } from "@/lib/api/types";
 import { useI18n } from "@/components/providers/i18n-provider";
-import type { MessageKey } from "@/lib/i18n/messages";
 import type { Translator } from "@/lib/i18n/translate";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
@@ -106,21 +105,8 @@ const sojHighlight = HighlightStyle.define([
   { tag: [tags.definition(tags.variableName), tags.function(tags.variableName), tags.definition(tags.propertyName)], color: "var(--soj-text)" },
 ]);
 
-// The label for a language the interface knows by name; anything else falls back
-// to the name the API returns, so a language added on the backend is usable
-// before its translation exists.
-const languageLabelKeys: Record<string, MessageKey> = {
-  c: "problems.language.c",
-  cpp17: "problems.language.cpp17",
-  go: "problems.language.go",
-  java: "problems.language.java",
-  nodejs: "problems.language.nodejs",
-  python3: "problems.language.python3",
-  rust: "problems.language.rust",
-};
-
-function languageExtension(engineLanguageId: string | undefined) {
-  switch (engineLanguageId) {
+function languageExtension(slug: string | undefined) {
+  switch (slug) {
     case "c":
       // The C++ grammar covers C.
       return cpp();
@@ -198,20 +184,13 @@ export function StdinField({
   );
 }
 
-function languageLabel(language: JudgeLanguage, t: Translator) {
-  const languageKey = languageLabelKeys[language.engineLanguageId];
-  const name = languageKey ? t(languageKey) : language.name;
-  if (!language.version || name.toLowerCase().includes(language.version.toLowerCase())) return name;
-  return `${name} ${language.version}`;
-}
-
 /**
  * 初始代码模板：面板在挂载时用 picked 语言生成第一份源码。
  * 之后切换语言不清空已写代码（与主流 OJ 一致）。
  */
 export function starterSource(language: JudgeLanguage | undefined, t: Translator) {
   if (!language) return t("problems.noEnabledJudgeLanguagesSource");
-  return starters[language.engineLanguageId] ?? t("problems.languageStarterUnavailable", { language: languageLabel(language, t) });
+  return starters[language.slug] ?? t("problems.languageStarterUnavailable", { language: language.name });
 }
 
 /**
@@ -292,9 +271,9 @@ export function CodeWorkspace({
   }, [onChange, selectedLanguage, starter, starterSources, value]);
 
   const extensions = useMemo(() => {
-    const lang = languageExtension(selectedLanguage?.engineLanguageId);
+    const lang = languageExtension(selectedLanguage?.slug);
     return lang ? [lang, syntaxHighlighting(sojHighlight)] : [syntaxHighlighting(sojHighlight)];
-  }, [selectedLanguage?.engineLanguageId]);
+  }, [selectedLanguage?.slug]);
 
   function update(patch: Partial<WorkspaceValue>) {
     const next = { ...value, ...patch };
@@ -328,7 +307,7 @@ export function CodeWorkspace({
               ) : (
                 languages.map((item) => (
                   <SelectItem key={item.id} value={String(item.id)}>
-                    {languageLabel(item, t)}
+                    {item.name}
                   </SelectItem>
                 ))
               )}

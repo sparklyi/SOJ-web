@@ -2,7 +2,7 @@
 
 import { FormEvent, useEffect, useState } from "react";
 import { UserRoundSearch } from "lucide-react";
-import { PermissionGate, roleMessageKey } from "@/components/auth/permission-gate";
+import { PermissionGate, roleLabel } from "@/components/auth/permission-gate";
 import { useAuth } from "@/components/providers/auth-provider";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { StatusPill } from "@/components/soj/status-pill";
@@ -15,15 +15,15 @@ import { Panel, PanelBody, PanelHeader } from "@/components/ui/panel";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableCell, TableHead, TableHeaderCell, TableRow } from "@/components/ui/table";
 import { createBrowserApiClient } from "@/lib/api/client";
-import type { AdminUser, AdminUserStatus } from "@/lib/api/types";
-import { globalRoles, type GlobalRole } from "@/lib/auth/permissions";
+import type { AdminUser, AdminUserPage, AdminUserStatus, AvailableRole } from "@/lib/api/types";
+import type { GlobalRole } from "@/lib/auth/permissions";
 import { grantGlobalRole, listAdminUsers, revokeGlobalRole, updateAdminUser } from "./api";
 import { UserProfileForm } from "./user-profile-form";
 
 type ListState =
   | { status: "loading" }
   | { status: "error"; message: string }
-  | { status: "ready"; users: AdminUser[]; total: number };
+  | ({ status: "ready" } & AdminUserPage);
 
 type FilterState = { keyword: string; status: AdminUserStatus | "all" };
 
@@ -41,7 +41,7 @@ export function UserRoleManager() {
 
 function UserBoard() {
   const { t } = useI18n();
-  const { user: viewer, refresh } = useAuth();
+  const { user: viewer, reloadUser } = useAuth();
   const [draft, setDraft] = useState<FilterState>(emptyFilter);
   const [applied, setApplied] = useState<FilterState>(emptyFilter);
   const [page, setPage] = useState(1);
@@ -71,7 +71,7 @@ function UserBoard() {
           setPage((current) => current - 1);
           return;
         }
-        setState({ status: "ready", users: result.items, total: result.total });
+        setState({ status: "ready", ...result });
         setManagingId((current) => result.items.some((user) => user.id === current) ? current : null);
       } catch (cause) {
         if (active) setState({ status: "error", message: cause instanceof Error ? cause.message : t("roles.failed") });
@@ -84,7 +84,7 @@ function UserBoard() {
     };
   }, [applied, page, pageSize, reloadToken, t]);
 
-  const managing = state.status === "ready" ? (state.users.find((item) => item.id === managingId) ?? null) : null;
+  const managing = state.status === "ready" ? state.items.find((item) => item.id === managingId) : undefined;
 
   function submitFilter(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -97,8 +97,8 @@ function UserBoard() {
     setFeedback(null);
     const next: AdminUserStatus = user.status === "active" ? "disabled" : "active";
     try {
-      await updateAdminUser(user.id, { status: next }, createBrowserApiClient());
-      setFeedback({ tone: "success", message: next === "active" ? t("roles.enabled") : t("roles.disabled") });
+      const updated = await updateAdminUser(user.id, { status: next }, createBrowserApiClient());
+      setFeedback({ tone: "success", message: t(statusChangeKey(user.status, updated.status)) });
       setReloadToken((token) => token + 1);
     } catch (cause) {
       setFeedback({ tone: "danger", message: cause instanceof Error ? cause.message : t("roles.statusFailed") });
@@ -110,11 +110,11 @@ function UserBoard() {
   function profileUpdated(updated: AdminUser) {
     setState((current) => current.status === "ready" ? {
       ...current,
-      users: current.users.map((user) => user.id === updated.id ? { ...user, handle: updated.handle, bio: updated.bio, updatedAt: updated.updatedAt } : user),
+      items: current.items.map((user) => user.id === updated.id ? { ...user, handle: updated.handle, bio: updated.bio, updatedAt: updated.updatedAt } : user),
     } : current);
     setFeedback({ tone: "success", message: t("roles.profileSaved") });
     setReloadToken((token) => token + 1);
-    if (updated.id === viewer?.id) void refresh();
+    if (updated.id === viewer?.id) void reloadUser();
   }
 
   return (
@@ -172,10 +172,10 @@ function UserBoard() {
 
         {state.status === "loading" ? <p className="p-4 text-sm text-soj-muted">{t("admin.loading")}</p> : null}
         {state.status === "error" ? <p className="p-4 text-sm text-soj-danger">{state.message}</p> : null}
-        {state.status === "ready" && state.users.length === 0 ? (
+        {state.status === "ready" && state.items.length === 0 ? (
           <EmptyState icon={UserRoundSearch} title={t("roles.usersEmpty")} compact />
         ) : null}
-        {state.status === "ready" && state.users.length > 0 ? (
+        {state.status === "ready" && state.items.length > 0 ? (
           <div className="overflow-x-auto">
             <Table>
               <TableHead>
@@ -187,7 +187,7 @@ function UserBoard() {
                 </TableRow>
               </TableHead>
               <tbody>
-                {state.users.map((user) => {
+                {state.items.map((user) => {
                   const isSelf = user.id === viewer?.id;
                   return (
                     <TableRow key={user.id}>
@@ -203,7 +203,7 @@ function UserBoard() {
                         <span className="flex flex-wrap gap-1.5">
                           {user.roles.map((role) => (
                             <span key={role} className="rounded-soj-sm border border-soj-line/70 bg-soj-bg-raised/60 px-2 py-0.5 text-xs text-soj-muted">
-                              {t(roleMessageKey(role))}
+                              {roleLabel(t, role, state.availableRoles.find((item) => item.code === role)?.displayName)}
                             </span>
                           ))}
                         </span>
@@ -222,7 +222,7 @@ function UserBoard() {
                             loading={pendingId === user.id}
                             onClick={() => void toggleStatus(user)}
                           >
-                            {user.status === "active" ? t("roles.disable") : t("roles.enable")}
+                            {user.status === "active" ? t("roles.disable") : user.status === "deleted" ? t("roles.restore") : t("roles.enable")}
                           </Button>
                         </div>
                       </TableCell>
@@ -253,10 +253,11 @@ function UserBoard() {
         ) : null}
       </PanelBody>
 
-      {managing ? (
+      {state.status === "ready" && managing ? (
         <UserDialog
           key={managing.id}
           user={managing}
+          catalog={state.availableRoles}
           viewerId={viewer?.id ?? null}
           onClose={() => setManagingId(null)}
           onChanged={() => setReloadToken((token) => token + 1)}
@@ -269,6 +270,7 @@ function UserBoard() {
 
 type UserDialogProps = {
   user: AdminUser;
+  catalog: AvailableRole[];
   viewerId: number | null;
   onClose: () => void;
   onChanged: () => void;
@@ -279,9 +281,10 @@ type UserDialogProps = {
  * 用户管理弹窗：编辑资料并管理全局角色。
  * 授予与撤销共用同一个原因输入——后端两者都要求原因，逐次弹出输入框反而更难用。
  */
-function UserDialog({ user, viewerId, onClose, onChanged, onProfileUpdated }: UserDialogProps) {
+function UserDialog({ user, catalog, viewerId, onClose, onChanged, onProfileUpdated }: UserDialogProps) {
   const { t } = useI18n();
   const { can } = useAuth();
+  const available = catalog.map((item) => item.code);
   const canGrant = can("role.grant");
   const canRevoke = can("role.revoke");
   const isSelf = user.id === viewerId;
@@ -332,12 +335,12 @@ function UserDialog({ user, viewerId, onClose, onChanged, onProfileUpdated }: Us
         <section className="grid gap-2 border-t border-soj-line/55 pt-4">
           <h3 className="text-sm font-medium text-soj-text">{t("roles.globalRoles")}</h3>
           <ul className="grid gap-2">
-            {globalRoles.map((role) => {
+            {Array.from(new Set([...available, ...user.roles])).map((role) => {
               const held = user.roles.includes(role);
               const fixed = role === "user";
               return (
                 <li key={role} className="flex items-center justify-between gap-3 rounded-soj-md border border-soj-line/70 bg-soj-bg-raised/50 px-3 py-2">
-                  <span className="text-sm text-soj-text">{t(roleMessageKey(role))}</span>
+                  <span className="text-sm text-soj-text">{roleLabel(t, role, catalog.find((item) => item.code === role)?.displayName)}</span>
                   {fixed ? (
                     <span className="text-xs text-soj-faint">{t("roles.fixedRole")}</span>
                   ) : held && canRevoke ? (
@@ -393,4 +396,9 @@ function UserDialog({ user, viewerId, onClose, onChanged, onProfileUpdated }: Us
 
 function userStatusKey(status: AdminUserStatus) {
   return `userStatus.${status}` as const;
+}
+
+function statusChangeKey(previous: AdminUserStatus, current: AdminUserStatus) {
+  if (previous === "deleted") return current === "disabled" ? "roles.restoredDisabled" : "roles.restored";
+  return current === "active" ? "roles.enabled" : "roles.disabled";
 }

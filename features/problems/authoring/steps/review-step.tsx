@@ -2,6 +2,7 @@
 
 import { Button } from "@/components/ui/button";
 import { StatusPill } from "@/components/soj/status-pill";
+import { useAuth } from "@/components/providers/auth-provider";
 import { useI18n } from "@/components/providers/i18n-provider";
 import type { ProblemAuthoringState } from "@/lib/api/types";
 import { canSubmitProblemReview, publicationStatusMessageKey } from "../publication-status";
@@ -12,14 +13,15 @@ type ReviewStepProps = {
   onSubmit: () => void;
 };
 
-/** ⑤ 提审：先给摘要，再按后端 publishable 决定按钮是否可用。 */
+/** ④ 提审：同时检查提审权限与材料状态。 */
 export function ReviewStep({ state, busy, onSubmit }: ReviewStepProps) {
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
+  const { user, can } = useAuth();
   const status = state.problem.publicationStatus;
   const published = status === "published";
   const reviewPending = status === "in_review";
-  const canSubmit = canSubmitProblemReview(status, state.publishable);
-  const check = state.latestCheck;
+  const permitted = can("problem.manage_all") || (user?.id === state.problem.ownerUserId && can("problem.submit_review"));
+  const canSubmit = permitted && canSubmitProblemReview(status, state.publishable);
 
   return (
     <section className="soj-account-panel grid content-start gap-5 p-5" aria-label={t("authoring.review.heading")}>
@@ -34,18 +36,14 @@ export function ReviewStep({ state, busy, onSubmit }: ReviewStepProps) {
       <dl className="grid gap-3 sm:grid-cols-2" aria-label={t("authoring.review.summary")}>
         <Summary label={t("authoring.titleLabel")} value={state.problem.title} />
         <Summary label={t("authoring.details.owner")} value={`#${state.problem.ownerUserId}`} />
-        <Summary label={t("authoring.step.statement")} value={state.statement ? t("authoring.review.statement", { version: state.statement.version }) : "—"} />
+        <Summary label={t("authoring.step.statement")} value={state.statement?.content.trim() ? t("authoring.stepDone") : "—"} />
         <Summary
           label={t("authoring.step.testcase")}
-          value={state.testcaseSet ? t("authoring.review.testcase", { version: state.testcaseSet.version }) : "—"}
+          value={state.testcaseSet ? `#${state.testcaseSet.id}` : "—"}
         />
         <Summary
           label={t("authoring.cases")}
           value={state.testcaseSet ? `${state.testcaseSet.caseCount} · ${state.testcaseSet.sizeBytes} B` : "—"}
-        />
-        <Summary
-          label={t("authoring.step.check")}
-          value={check ? new Date(check.createdAt).toLocaleString(locale) : t("authoring.review.notChecked")}
         />
       </dl>
 
@@ -58,10 +56,13 @@ export function ReviewStep({ state, busy, onSubmit }: ReviewStepProps) {
           ))}
         </ul>
       ) : (
-        <p className="text-sm leading-6 text-soj-muted">{t("authoring.validationPassed")}</p>
+        <p className="text-sm leading-6 text-soj-muted">{t("authoring.ready")}</p>
       )}
 
       <div>
+        {!permitted && !reviewPending && !published ? (
+          <p className="mb-2 text-sm text-soj-warning">{t("authoring.review.permissionRequired")}</p>
+        ) : null}
         <Button
           type="button"
           loading={busy}

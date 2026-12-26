@@ -1,5 +1,5 @@
 import { createApiClient } from "@/lib/api/client";
-import type { AdminContest, AdminContestFilter, AdminContestInput, ApiClient, PageResult } from "@/lib/api/types";
+import type { AdminContest, AdminContestFilter, AdminContestInput, AdminContestUpdate, ApiClient, PageResult } from "@/lib/api/types";
 
 export async function listAdminContests(
   filter: AdminContestFilter = {},
@@ -12,7 +12,7 @@ export async function createAdminContest(input: AdminContestInput, client: ApiCl
   return client.admin.contests.create(input);
 }
 
-export async function updateAdminContest(id: number, input: AdminContestInput, client: ApiClient = createApiClient()): Promise<AdminContest> {
+export async function updateAdminContest(id: number, input: AdminContestUpdate, client: ApiClient = createApiClient()): Promise<AdminContest> {
   return client.admin.contests.update(id, input);
 }
 

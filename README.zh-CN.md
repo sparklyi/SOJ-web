@@ -42,8 +42,10 @@ npm run dev
 | `npm run lint` | ESLint，不允许 warning。 |
 | `npm run lint:style` | 视觉系统样式规则检查。 |
 | `npm run test` / `npm run test:e2e` | Vitest 单元测试 / Playwright 浏览器测试。 |
+| `npm run test:e2e:http:fixtures` | 使用本地夹具运行 HTTP 浏览器测试。 |
+| `npm run test:e2e:http` | 使用独立 SOJ 测试栈验证真实出题流程。 |
 | `npm run ci:fast` | 类型检查 → lint → 样式检查 → 单元测试 → 构建。 |
-| `npm run ci` | 完整检查，含 E2E。 |
+| `npm run ci` | 本地质量检查和 mock E2E。 |
 
 ## API 模式
 
@@ -51,6 +53,14 @@ npm run dev
 - `http` 通过 `lib/api/http-adapter.ts` 调用后端。
 - 生产构建默认 `http`；需要 Mock 必须显式选择。
 - 浏览器请求走同源 `/soj-api/*` 代理，本地不需要额外处理 CORS。
+
+## 19 表项目接口
+
+登录和注册返回用户、JWT 和有效秒数。退出只清除浏览器凭据。编辑期间登录过期时，请用原账号在当前页重新登录，再手动重试中断的操作。离开页面前请保存草稿。
+
+题面使用一份 Markdown 和独立样例。标签按名称写入、按 `tag_id` 筛选。出题依次经过建题、题面、测试数据和提审，测试数据页的即时校验只反映当前内容。比赛报名使用显示名称，私有比赛另需邀请码。自测结果过期后可以用当前代码重新运行。
+
+[接口清单](docs/development/openapi-inventory.md) 和 [联调指南](docs/development/api-integration-smoke.md) 说明权限、测试账号及隔离后端的运行方式。
 
 ## 项目结构
 
@@ -74,7 +84,7 @@ docs/                 设计系统与开发笔记
 npm run ci
 ```
 
-执行与 `.github/workflows/ci.yml` 相同的步骤：安装依赖、Playwright 浏览器、类型检查、ESLint、样式检查、单元测试、生产构建、E2E。从 `main` 切分支，提交保持聚焦并使用 Conventional Commit 风格，提交邮箱用 `sparkyi@foxmail.com`。
+HTTP 用例单独运行。CI 会检出 `sparklyi/SOJ` 的 `main` 分支执行真实出题联调。从 `main` 切分支，提交保持聚焦并使用 Conventional Commit 风格，提交邮箱用 `sparkyi@foxmail.com`。
 
 ## 部署
 

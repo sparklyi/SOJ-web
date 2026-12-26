@@ -3,51 +3,41 @@
 import { LocalizedLink } from "@/components/i18n/localized-link";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { buttonVariants } from "@/components/ui/button";
-import { useEffect, useState } from "react";
+import { SessionGate } from "@/components/auth/session-gate";
+import { useAuthedData } from "@/components/auth/use-authed-data";
 import { createBrowserApiClient } from "@/lib/api/client";
-import { isNotFoundError } from "@/lib/api/errors";
 import { getSubmission } from "./api";
-import { SubmissionDetail } from "./submission-detail";
-
-type SubmissionDetailState =
-  | { status: "loading" }
-  | { status: "ready"; submission: Awaited<ReturnType<typeof getSubmission>> }
-  | { status: "not-found" }
-  | { status: "error"; message: string };
+import { ApiError } from "@/lib/api/errors";
+import { SubmissionDetail, SubmissionSourcePanel } from "./submission-detail";
 
 export function SubmissionDetailClient({ submissionId }: { submissionId: number }) {
+  return <SessionGate><ProtectedDetail key={submissionId} submissionId={submissionId} /></SessionGate>;
+}
+
+function ProtectedDetail({ submissionId }: { submissionId: number }) {
   const { t } = useI18n();
-  const [state, setState] = useState<SubmissionDetailState>({ status: "loading" });
-
-  useEffect(() => {
-    let active = true;
-
-    getSubmission(submissionId, createBrowserApiClient())
-      .then((submission) => {
-        if (active) setState({ status: "ready", submission });
-      })
-      .catch((error: unknown) => {
-        if (!active) return;
-        if (isNotFoundError(error)) {
-          setState({ status: "not-found" });
-          return;
-        }
-        setState({
-          status: "error",
-          message: error instanceof Error ? error.message : t("submissions.loading.error"),
-        });
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [submissionId, t]);
+  const state = useAuthedData(async () => {
+    try {
+      return await getSubmission(submissionId, createBrowserApiClient());
+    } catch (error) {
+      // A scoped judge can read source even when they cannot inspect the verdict.
+      if (error instanceof ApiError && error.status === 403) return null;
+      throw error;
+    }
+  });
 
   if (state.status === "ready") {
-    return <SubmissionDetail submission={state.submission} />;
+    if (state.data) return <SubmissionDetail submission={state.data} />;
+    return (
+      <section className="grid min-w-0 gap-4">
+        <h1 className="text-2xl font-semibold">{t("submissions.detail.title", { id: submissionId })}</h1>
+        <p className="text-sm text-soj-muted">{t("submissions.detail.sourceOnly")}</p>
+        <SubmissionSourcePanel submissionId={submissionId} />
+      </section>
+    );
   }
 
-  if (state.status === "not-found") {
+  if (state.status === "notFound") {
     return <SubmissionShell title={t("submissions.loading.notFound")} message={t("submissions.loading.notFoundDescription")} />;
   }
 
@@ -70,9 +60,6 @@ function SubmissionShell({ title, message }: { title: string; message: string })
       <div className="flex justify-center gap-3">
         <LocalizedLink className={buttonVariants({ variant: "secondary" })} href="/submissions">
           {t("submissions.action.backToList")}
-        </LocalizedLink>
-        <LocalizedLink className={buttonVariants({ variant: "solid" })} href="/auth/login">
-          {t("submissions.action.login")}
         </LocalizedLink>
       </div>
     </section>

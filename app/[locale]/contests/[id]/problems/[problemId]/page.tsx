@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { parsePositiveId } from "@/lib/domain/id";
 import { SessionGate } from "@/components/auth/session-gate";
 import { TopNav } from "@/components/layout/top-nav";
 import { ContestWorkspaceClient } from "@/features/contests/workspace/contest-workspace-client";
@@ -11,10 +12,10 @@ import { ContestWorkspaceClient } from "@/features/contests/workspace/contest-wo
  */
 export default async function ContestProblemRoute({ params }: { params: Promise<{ id: string; problemId: string }> }) {
   const { id, problemId } = await params;
-  const contestId = Number(id);
-  const parsedProblemId = Number(problemId);
+  const contestId = parsePositiveId(id);
+  const parsedProblemId = parsePositiveId(problemId);
 
-  if (!Number.isInteger(contestId) || !Number.isInteger(parsedProblemId)) {
+  if (contestId === null || parsedProblemId === null) {
     notFound();
   }
 

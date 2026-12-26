@@ -1,108 +1,55 @@
-# SOJ API Integration Smoke
+# Verifying SOJ-web against SOJ
 
-This smoke path validates SOJ-web v2 against the SOJ backend OpenAPI contract.
+Use Node.js 22 or newer, npm, Playwright Chromium and a dedicated test database. The [HTTP inventory](openapi-inventory.md) describes the 19-table backend contract.
 
-## Environment
+## Local checks
 
-Frontend defaults:
+Run in the web repository. The fixture suite needs neither Docker nor a backend. The production mock suite uses the same mode at build and serve time.
 
-| Variable | Default | Purpose |
-| --- | --- | --- |
-| `NEXT_PUBLIC_SOJ_API_MODE` | `mock` | Use `http` for backend integration. |
-| `NEXT_PUBLIC_SOJ_API_BASE_URL` | browser: `/soj-api`, server/test: `http://localhost:8080` | Public API base. Keep unset for the built-in same-origin proxy. |
-| `SOJ_API_INTERNAL_BASE_URL` | `http://localhost:8080` | Server-side and rewrite target for local backend calls. |
-
-The Next.js rewrite maps:
-
-```text
-/soj-api/:path* -> ${SOJ_API_INTERNAL_BASE_URL}/:path*
-```
-
-This avoids browser CORS failures while the backend keeps its default noop CORS middleware.
-
-## Backend Baseline
-
-From the sibling backend repository:
-
-```bash
-cd ../SOJ
-make down
-make up
-make smoke
-```
-
-The smoke script creates a user, problem, statement, testcase set, submission, contest, registration, contest submission, and scoreboard entry through the backend API.
-
-## Frontend Commands
-
-From `SOJ-web`:
-
-```bash
-npm run test
+```sh
+npm ci
+npx playwright install chromium
+npm run typecheck
 npm run lint
 npm run lint:style
-npm run typecheck
-npm run build
+npm run test -- --maxWorkers=2
+NEXT_PUBLIC_SOJ_API_MODE=mock npm run build
+CI=1 NEXT_PUBLIC_SOJ_API_MODE=mock SOJ_WEB_PORT=3101 npm run test:e2e -- --workers=2
+SOJ_HTTP_API_PORT=3199 SOJ_HTTP_WEB_PORT=3100 npm run test:e2e:http:fixtures
 ```
 
-Run the frontend against the backend:
+Use distinct free loopback ports. Run these suites sequentially in one checkout because they share Next and Playwright output directories. The HTTP fixture suite serves local test data for SSR and intercepts browser requests. It exercises login expiry, interrupted actions, problem filters and pagination, admin profiles, scoped roles, registration, scoreboard recovery and expired runs.
 
-```bash
-NEXT_PUBLIC_SOJ_API_MODE=http npm run dev
+## Isolated authoring test
+
+CI checks out `sparklyi/SOJ` at `main` in a sibling directory. The backend must contain the 19-table schema and seeded roles. The real test creates a unique test account, a draft, a statement, samples and a test archive, then submits the problem for review. It also verifies a broken archive, validates the current package and checks that reloading drops validation results. It ends at the review queue.
+
+For a pre-started test backend, export its Compose project settings in the same shell. Point `SOJ_BACKEND_DIR` at the backend repository root and set the API port to the isolated service's loopback port. The default web port is 3100.
+
+```sh
+SOJ_BACKEND_DIR=../SOJ SOJ_HTTP_REUSE_BACKEND=1 \
+  SOJ_HTTP_API_PORT=8080 SOJ_HTTP_WEB_PORT=3100 npm run test:e2e:http
 ```
 
-Run the repeatable authoring-to-judge browser integration, which starts and cleans up the sibling SOJ Compose stack:
+Reuse mode never starts or tears down services. It waits for `/readyz`, then uses the configured Compose project's `postgres` service to insert a global `author` assignment for the generated account in `role_assignments`. Use a disposable test stack. The created data remains there. Tests generate credentials in memory and disable HTTP tracing.
 
-```bash
-npm run test:e2e:http
+For a fresh, disposable stack on a machine with the default Compose ports free, run `SOJ_BACKEND_DIR=../SOJ npm run test:e2e:http`. This mode starts the API and its dependencies under a dedicated Compose project name and removes that project's containers and volumes on exit. Both modes need Docker Compose, `zip` and Chromium.
+
+## Manual integration
+
+To connect the local app to a running test API, leave `NEXT_PUBLIC_SOJ_API_BASE_URL` unset and start the development server with the internal API origin.
+
+```sh
+NEXT_PUBLIC_SOJ_API_MODE=http SOJ_API_INTERNAL_BASE_URL=http://127.0.0.1:8080 npm run dev
 ```
 
-Set `SOJ_BACKEND_DIR=/path/to/SOJ` when the repositories are not siblings. Set `SOJ_HTTP_REUSE_BACKEND=1` to reuse an already-running backend stack during local iteration.
+In the browser the same-origin `/soj-api/*` rewrite forwards to the internal URL. Local development defaults to mock data. Production defaults to HTTP. Public Next environment values are selected at build time.
 
-Open `http://localhost:3000` and use these flows:
-
-1. Register or login from `/auth/register` or `/auth/login`.
-2. Open `/problems`, then a problem detail page.
-3. Open a problem detail page and confirm the statement renders.
-4. Select any enabled language from the public backend language catalog and submit source from the problem workspace.
-5. Follow the success link to `/submissions/{id}`.
-6. Open `/contests`, register for a contest, then enter its workspace.
-7. Submit from the contest workspace and open the contest scoreboard.
-8. Open `/manage/problems`, create a draft, save its statement, upload a testcase zip, run validation, and submit it for review.
-9. Sign in as a reviewer (different account from the author) and open `/manage/reviews`. Approve the submitted problem, then reopen its detail page and confirm it is published. Repeat the flow with "Request changes" and confirm the author can edit it again.
-10. Open `/manage/rejudge` as an operator, create a batch for the published problem, open the batch detail, and cancel its queued items while it is still queued or running.
-11. Open `/admin/users` as an admin, search for a user, grant a global role with a reason, then revoke it. Confirm the form is disabled for the signed-in account itself.
-12. Open a contest you own or manage and use the "Contest roles" entry to grant a contest role to another user, then revoke it.
-13. Sign in as a user who only holds a contest-scoped role (no global `submission.rejudge`). Open that contest's detail page and confirm the "Rejudge contest" entry appears only for a manager or judge, then create a batch from `/contests/{id}/rejudge` and confirm the target is pinned to that contest.
-
-## Expected Behavior
-
-- Auth stores the access token in the browser session and `/me` loads with that token.
-- Problem list/detail render backend problem, statement, stats, and limits.
-- Language selection loads enabled backend judge language rows from the public language endpoint.
-- Practice and contest submissions call backend create endpoints with `problem_id`, `contest_id`, `language_id`, and `source_code`.
-- Submission detail loads from the browser session so protected backend visibility rules apply.
-- Contest registration posts display name, email, and optional invite code.
-- ACM scoreboard renders backend rows in HTTP mode.
-- Direct publication before a valid current-testcase check returns `422 problem.check_required`.
-- The authoring browser smoke submits only after validation; publication remains a separate reviewer decision.
-- The review workbench, rejudge console, and role managers render a permission state instead of firing requests the session cannot make, so a signed-in account without the capability sees an explicit denial.
-- Contest role administration is resolved from the contest owner, an existing contest-manager assignment, or an admin/root session, because contest roles never appear in the global permission list.
-
-## RBAC Smoke Checklist
-
-Run this against a backend that has the role seeds applied:
-
-1. `user` can read problems and submit, but `/manage/problems`, `/manage/reviews`, `/manage/rejudge`, and `/admin/users` all show the permission state.
-2. `author` reaches `/manage/problems`, can create a draft and submit it for review, and cannot decide a review.
-3. `reviewer` reaches `/manage/reviews`, is refused when deciding a problem they own (`problem.self_review_forbidden`), and can approve another author's problem.
-4. `operator` reaches `/manage/rejudge` and can create a problem-target batch; a non-operator gets `auth.forbidden`.
-5. A user holding only `contest_judge` in one contest reaches that contest's rejudge entry but not `/manage/rejudge`, and is refused a contest target in a contest where they hold no role.
-6. `admin` reaches every surface, including `/admin/users` and the contest role manager, and holds every entry in the 22-permission set.
-7. `root` behaves like `admin`; the difference is operational, not a difference in permission set.
-
-## Known Backend Contract Gaps
-
-- OI/IOI scoreboard fields and Arena event feed fields are not available in OpenAPI yet.
-
-These gaps are also tracked in `docs/development/openapi-inventory.md`.
+1. Register or log in using only test identities. Check that `GET /me` supplies the current user. Confirm local logout and sign back in. During editing, wait for token expiry or use the HTTP fixture test. Verify the prompt, the same-account requirement and the preserved draft. Confirm the interrupted write runs only when explicitly retried.
+2. Create a problem in `/manage/problems`. Use tags such as `C++` and `中文`. Save Markdown and separate samples. Upload a valid archive. Submit without first running validation. A second draft can exercise the optional validation result and its removal on archive replacement.
+3. As another user with review and publish access, inspect a pending problem and request changes with a comment. Edit, resubmit and approve it. Check that published public content appears in `/problems` and can be filtered by tag ID. Archive and restore it from management and verify the publication state survives.
+4. In the playground, run code with stdin. For an expired result, verify the rerun prompt and preserved input. Submit a practice solution, inspect the effective verdict and executed cases, and verify source visibility with another account.
+5. Register for a published upcoming contest, cancel, then register again. For a private round, use the contest ID and invite code from the lobby. Verify the detail stays hidden after cancellation. During the round, check problem order and submission access. During freeze, verify hidden results. After settlement, check the final solved count and penalty.
+6. As the owner or a scoped manager, open the contest role editor and check its database-provided choices. A custom judge grant should unlock the contest rejudge page and the separate source view for the round, even when verdict details remain restricted. A role name without the permission should not unlock it. Create a contest batch only after the round ends.
+7. With `submission.rejudge`, create a practice batch against a published problem with completed submissions. Compare latest execution and effective result. Cancel queued work and check actor, reason and timestamps. With `judge.inspect`, check only the diagnostic fields actually returned.
+8. Open `/admin/users` as a user manager. Edit a profile, disable and restore a test account. Check grant and revoke actions on a different account. With `role.permission.manage`, verify scope, non-delegable permissions, locked role grants and the corresponding audit diff.

@@ -8,7 +8,7 @@ import { cn } from "@/lib/ui/cn";
 export const Dialog = DialogPrimitive.Root;
 export const DialogTrigger = DialogPrimitive.Trigger;
 
-export function DialogContent({ className, children, ...props }: DialogPrimitive.DialogContentProps) {
+export function DialogContent({ className, children, dismissible = true, ...props }: DialogPrimitive.DialogContentProps & { dismissible?: boolean }) {
   const { t } = useI18n();
 
   return (
@@ -31,12 +31,12 @@ export function DialogContent({ className, children, ...props }: DialogPrimitive
         {/* 关闭按钮。Radix 只保证 Esc 与点击遮罩能关，**不渲染任何可见的关闭控件**——
             少了它，弹窗里就只有一条看不见的出路：读者会去按浏览器的返回，
             或者以为这一层卡住了。触屏上尤其明显，那里没有 Esc 可按。 */}
-        <DialogPrimitive.Close
+        {dismissible && <DialogPrimitive.Close
           aria-label={t("common.close")}
           className="absolute right-3 top-3 grid h-8 w-8 place-items-center rounded-soj-sm text-soj-muted transition hover:bg-soj-surface hover:text-soj-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-soj-accent"
         >
           <X aria-hidden className="h-4 w-4" />
-        </DialogPrimitive.Close>
+        </DialogPrimitive.Close>}
       </DialogPrimitive.Content>
     </DialogPrimitive.Portal>
   );

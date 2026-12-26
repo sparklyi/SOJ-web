@@ -98,13 +98,17 @@ function ReviewQueue() {
   // Events are keyed by problem so a stale response for a previous selection is
   // never rendered against the current one.
   const events = eventState && eventState.problemId === selectedId ? eventState.events : [];
+  const selected = state.status === "ready" ? state.problems.find((problem) => problem.id === selectedId) : undefined;
+  const selfReviewBlocked = selected && selected.ownerUserId === user?.id && !can("problem.manage_all");
+  const canDecide = !selfReviewBlocked && canDecideReview(can);
+  const trimmedComment = comment.trim();
 
   async function submitDecision(decision: ReviewDecision) {
-    if (selectedId === null) return;
+    if (!selected || !canDecide || pending || (decision === "request_changes" && !trimmedComment)) return;
     setPending(decision);
     setFeedback(null);
     try {
-      await decideProblemReview(selectedId, decision, comment.trim(), createBrowserApiClient());
+      await decideProblemReview(selected.id, decision, trimmedComment, createBrowserApiClient());
       setComment("");
       setFeedback({ tone: "success", message: decision === "approve" ? t("review.decisionApproved") : t("review.decisionSentBack") });
       await loadQueue();
@@ -127,13 +131,6 @@ function ReviewQueue() {
     return <BoardState message={t("review.queueEmpty")} />;
   }
 
-  const selected = state.problems.find((problem) => problem.id === selectedId) ?? null;
-  const isOwnProblem = Boolean(selected && user && selected.ownerUserId === user.id);
-  // The backend's `CanDecideReview` needs `review` and `publish` together (and
-  // forbids self-review). A session holding only `review` may read the queue but
-  // must never see a clickable decision.
-  const canDecide = canDecideReview((permission) => can(permission));
-
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,320px)_minmax(0,1fr)]">
       <section className="min-w-0 rounded-soj-lg border border-soj-line/70 bg-soj-surface/50 p-4">
@@ -144,6 +141,7 @@ function ReviewQueue() {
               <button
                 type="button"
                 onClick={() => {
+                  if (problem.id !== selectedId) setComment("");
                   setSelectedId(problem.id);
                   setFeedback(null);
                 }}
@@ -154,7 +152,7 @@ function ReviewQueue() {
                 }
               >
                 <span className="block truncate text-sm text-soj-text">{problem.title}</span>
-                <span className="mt-1 block font-mono text-xs text-soj-muted">{problem.slug}</span>
+                <span className="mt-1 block font-mono text-xs text-soj-muted">#{problem.id}</span>
               </button>
             </li>
           ))}
@@ -169,7 +167,7 @@ function ReviewQueue() {
                 <div className="min-w-0">
                   <h2 className="truncate text-lg font-medium text-soj-text">{selected.title}</h2>
                   <p className="mt-1 font-mono text-xs text-soj-muted">
-                    #{selected.id} · {selected.slug}
+                    #{selected.id}
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
@@ -193,23 +191,30 @@ function ReviewQueue() {
               </div>
 
               <div className="mt-5 grid gap-3 border-t border-soj-line/70 pt-5">
-                {isOwnProblem ? (
+                {selfReviewBlocked ? (
                   <p className="text-sm text-soj-warning">{t("review.selfReviewBlocked")}</p>
                 ) : canDecide ? (
                   <>
                     <Textarea
                       name="review-comment"
+                      maxLength={1000}
                       label={t("review.comment")}
                       value={comment}
                       onChange={(event) => setComment(event.target.value)}
                       placeholder={t("review.commentPlaceholder")}
+                      helperText={t("review.commentHint")}
                       rows={3}
                     />
                     <div className="flex flex-wrap gap-3">
-                      <Button loading={pending === "approve"} onClick={() => void submitDecision("approve")}>
+                      <Button disabled={pending !== null} loading={pending === "approve"} onClick={() => void submitDecision("approve")}>
                         {t("review.approve")}
                       </Button>
-                      <Button variant="danger" loading={pending === "request_changes"} onClick={() => void submitDecision("request_changes")}>
+                      <Button
+                        variant="danger"
+                        disabled={pending !== null || !trimmedComment}
+                        loading={pending === "request_changes"}
+                        onClick={() => void submitDecision("request_changes")}
+                      >
                         {t("review.requestChanges")}
                       </Button>
                     </div>

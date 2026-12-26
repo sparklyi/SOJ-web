@@ -1,5 +1,6 @@
 "use client";
 
+import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useI18n } from "@/components/providers/i18n-provider";
@@ -17,7 +18,7 @@ import type { AuthedData } from "@/components/auth/use-authed-data";
 export function ContestSubpageState({ state }: { state: AuthedData<unknown> }) {
   const { t } = useI18n();
 
-  if (state.status === "loading" || state.status === "auth") {
+  if (state.status === "loading") {
     return (
       <div className="grid gap-4" aria-hidden>
         <Skeleton className="h-40 w-full" />
@@ -35,7 +36,15 @@ export function ContestSubpageState({ state }: { state: AuthedData<unknown> }) {
   }
 
   if (state.status === "error") {
-    return <div className="grid place-items-center py-16 text-sm text-soj-muted">{state.message}</div>;
+    const message = state.code === "contest.scoreboard_not_ready"
+      ? t("contests.scoreboard.settling")
+      : state.code === "invalid_cursor" ? t("contests.scoreboard.stale") : state.message;
+    return (
+      <div className="grid place-items-center gap-4 py-16 text-sm text-soj-muted">
+        <p role="status">{message}</p>
+        <Button variant="secondary" onClick={state.retry}>{t("contests.retry")}</Button>
+      </div>
+    );
   }
 
   return null;

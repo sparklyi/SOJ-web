@@ -22,7 +22,6 @@ describe("api mode", () => {
   });
 
   it("returns fixture problems in mock mode", async () => {
-    // 站点策略：题库内容只对已登录 actor 开放，mock 与后端一致。
     const client = createMockAdapter({ currentUser: mockUser });
     const problems = await client.problems.list();
     expect(problems.items.length).toBeGreaterThanOrEqual(8);
@@ -95,14 +94,15 @@ describe("admin console adapter", () => {
   it("archives and restores problems for problem.manage_all", async () => {
     const admin = createMockAdapter({ currentUser: mockAdminUser });
     const listed = await admin.admin.problems.list();
-    const target = listed.items.find((problem) => problem.publicationStatus !== "archived");
+    const target = listed.items.find((problem) => !problem.deletedAt);
     expect(target).toBeDefined();
 
     await admin.admin.problems.archive(target!.id);
     const archived = await admin.admin.problems.list();
-    expect(archived.items.find((problem) => problem.id === target!.id)?.publicationStatus).toBe("archived");
+    expect(archived.items.find((problem) => problem.id === target!.id)).toMatchObject({ publicationStatus: target!.publicationStatus, deletedAt: expect.any(String) });
     const restored = await admin.admin.problems.restore(target!.id);
-    expect(restored.publicationStatus).not.toBe("archived");
+    expect(restored.publicationStatus).toBe(target!.publicationStatus);
+    expect(restored.deletedAt).toBeUndefined();
 
     await expect(createMockAdapter({ currentUser: mockAuthorUser }).admin.problems.archive(target!.id)).rejects.toMatchObject({ status: 403 });
   });
@@ -120,8 +120,8 @@ describe("admin console adapter", () => {
     expect(created.id).toBeGreaterThan(0);
 
     await admin.admin.contests.archive(created.id);
-    const archived = await admin.admin.contests.list({ status: "archived" });
-    expect(archived.items.some((contest) => contest.id === created.id)).toBe(true);
+    const archived = await admin.admin.contests.list();
+    expect(archived.items.some((contest) => contest.id === created.id)).toBe(false);
   });
 
   it("filters audit events by object", async () => {
@@ -156,7 +156,8 @@ describe("role permission matrix adapter", () => {
     expect(matrix.roles).toHaveLength(9);
     for (const role of matrix.roles) {
       if (role.locked) {
-        expect(role.permissions).toHaveLength(matrix.permissions.length);
+        expect(role.permissions).toHaveLength(16);
+        expect(role.permissions).not.toContain("contest.read");
       }
     }
     expect(matrix.roles.find((role) => role.code === "admin")).toMatchObject({ scope: "global", locked: true });
@@ -187,10 +188,8 @@ describe("role permission matrix adapter", () => {
     expect(event).toBeDefined();
     expect(event?.objectType).toBe("role");
     expect(event?.reason).toBe("cover the review queue end to end");
-    expect(JSON.parse(String(event?.metadata?.before))).toEqual(["problem.review", "problem.publish"]);
-    expect(JSON.parse(String(event?.metadata?.after))).toEqual(
-      expect.arrayContaining(["problem.review", "problem.publish", "problem.manage_all"]),
-    );
+    expect(event?.objectId).toBe(updated.id);
+    expect(event?.metadata).toEqual({ role: "reviewer", added: ["problem.manage_all"], removed: [] });
   });
 
   it("allows an empty set so a role can be cleared", async () => {
@@ -218,5 +217,123 @@ describe("role permission matrix adapter", () => {
     await expect(
       admin.admin.updateRolePermissions("user", { permissions: ["problem.create", "nope" as never], reason: "unknown" }),
     ).rejects.toMatchObject({ code: "role.permission_invalid", status: 400 });
+  });
+});
+
+describe("current project mock contracts", () => {
+  it("shares tag identities, enforces the current review state and keeps validation ephemeral", async () => {
+    const author = createMockAdapter({ currentUser: mockAuthorUser });
+    const viewer = createMockAdapter();
+    const admin = createMockAdapter({ currentUser: mockAdminUser });
+    const input = { title: "Tag test", visibility: "public" as const, tags: ["中文", " C++ ", "C#"] };
+    const problem = await author.problems.create(input);
+    const another = await author.problems.create({ title: "B", tags: ["c++"] });
+    expect(another.tags[0]).toEqual(problem.tags[1]);
+    expect(problem.tags.map((tag) => tag.name)).toEqual(["中文", "C++", "C#"]);
+    await expect(author.problems.create({ title: "Bad tags", tags: ["a", " A "] })).rejects.toMatchObject({ code: "tag.duplicate" });
+    const check = await author.problems.runCheck(problem.id);
+    expect(check.summary.valid).toBe(false);
+    expect(check.testcaseSetId).toBeUndefined();
+    const content = "## Sum\n\nReturn the sum.";
+    await author.problems.saveStatement(problem.id, { content, samples: [{ input: "1 2", output: "3" }] });
+    await author.problems.uploadTestcases(problem.id, { archive: new File(["fixture"], "tests.zip") });
+    const previous = await author.problems.getAuthoringState(problem.id);
+    expect(previous.publishable).toBe(true);
+    expect(previous.flow.steps.map((step) => step.key)).toEqual(["create", "statement", "testcase", "review"]);
+    await expect(author.problems.runCheck(problem.id)).resolves.toMatchObject({ summary: { valid: true } });
+    expect(await author.problems.getAuthoringState(problem.id)).toEqual(previous);
+    await author.problems.submitReview(problem.id);
+    await expect(viewer.problems.get(problem.id)).rejects.toMatchObject({ status: 404 });
+    const reviewer = createMockAdapter({ currentUser: { ...mockUser, id: 88, permissions: ["problem.review"] } });
+    await expect(reviewer.problems.get(problem.id)).resolves.toMatchObject({ content });
+    await expect(reviewer.problems.runCheck(problem.id)).rejects.toMatchObject({ status: 403 });
+    await admin.problems.decideReview(problem.id, { decision: "approve" });
+    expect((await viewer.problems.list({ tagId: problem.tags[1].id })).items.map((item) => item.id)).toEqual([problem.id]);
+    const updated = await author.problems.update(problem.id, { title: "Updated" });
+    expect(updated.publicationStatus).toBe("published");
+    await admin.admin.problems.archive(problem.id);
+    await expect(viewer.problems.get(problem.id)).rejects.toMatchObject({ status: 404 });
+    await admin.admin.problems.restore(problem.id);
+    await expect(viewer.problems.get(problem.id)).resolves.toMatchObject({ title: "Updated", content });
+    await author.problems.saveStatement(problem.id, { content: "New", samples: [] });
+    await expect(viewer.problems.get(problem.id)).rejects.toMatchObject({ status: 404 });
+  });
+
+  it("expires a self-run without extending its lifetime on read and guards ownership", async () => {
+    vi.useFakeTimers();
+    try {
+      const client = createMockAdapter({ currentUser: mockUser });
+      const run = await client.runs.create({ languageId: 60, sourceCode: "package main" });
+      const other = createMockAdapter({ currentUser: { ...mockUser, id: 77 } });
+      await expect(other.runs.get(run.id)).rejects.toMatchObject({ status: 403 });
+      await expect(createMockAdapter({ currentUser: mockAdminUser }).runs.get(run.id)).resolves.toEqual(run);
+      vi.advanceTimersByTime(599_999);
+      await expect(client.runs.get(run.id)).resolves.toEqual(run);
+      vi.advanceTimersByTime(1);
+      await expect(client.runs.get(run.id)).rejects.toMatchObject({ status: 404 });
+      await expect(client.runs.create({ languageId: 60, sourceCode: "中".repeat(350_000) })).rejects.toMatchObject({ code: "run.source_too_large" });
+      await expect(createMockAdapter().runs.create({ languageId: 60, sourceCode: "x" })).rejects.toMatchObject({ status: 401 });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("applies contest-only admission to both participants and authorized staff", async () => {
+    const author = createMockAdapter({ currentUser: mockAuthorUser });
+    const participant = createMockAdapter({ currentUser: mockUser });
+    const judge = createMockAdapter({ currentUser: { ...mockUser, id: 33 } });
+    const stranger = createMockAdapter({ currentUser: { ...mockUser, id: 78 } });
+    await author.problems.update(1, { visibility: "contest_only" });
+    try {
+      await expect(judge.problems.get(1)).rejects.toMatchObject({ status: 404 });
+      await expect(participant.problems.get(1, 1)).resolves.toMatchObject({ id: 1 });
+      await expect(judge.problems.get(1, 1)).resolves.toMatchObject({ id: 1 });
+      await expect(stranger.problems.get(1, 1)).rejects.toMatchObject({ code: "contest.registration_required" });
+      await expect(participant.problems.get(4, 1)).rejects.toMatchObject({ status: 404 });
+      await expect(participant.problems.get(1, 4)).rejects.toMatchObject({ code: "contest.ended" });
+      await expect(judge.submissions.get(5)).rejects.toMatchObject({ status: 403 });
+      await expect(judge.submissions.source(5)).resolves.toMatchObject({ sourceCode: expect.any(String) });
+      await expect(judge.submissions.source(9)).rejects.toMatchObject({ status: 403 });
+      await expect(stranger.submissions.source(5)).rejects.toMatchObject({ status: 403 });
+    } finally {
+      await author.problems.update(1, { visibility: "public" });
+    }
+  });
+
+  it("uses the same private round for owner edits, scoped administration, signup and cancellation", async () => {
+    const owner = createMockAdapter({ currentUser: { ...mockUser, id: 61, permissions: ["contest.create"] } });
+    const otherCreator = createMockAdapter({ currentUser: { ...mockUser, id: 62, permissions: ["contest.create"] } });
+    const manager = createMockAdapter({ currentUser: { ...mockUser, id: 21 } });
+    const entrant = createMockAdapter({ currentUser: mockUser });
+    const inviteCode = crypto.randomUUID();
+    const future = (minutes: number) => new Date(Date.now() + minutes * 60_000).toISOString();
+    const created = await owner.admin.contests.create({ title: "Private", inviteCode, visibility: "private", status: "published",
+      startAt: future(30), freezeAt: future(55), endAt: future(60), problems: [{ problemId: 1, label: "P10" }] });
+    const { id } = created;
+    await expect(owner.admin.contests.list()).rejects.toMatchObject({ status: 403 });
+    expect((await entrant.contests.list()).items.some((item) => item.id === id)).toBe(false);
+    await expect(entrant.contests.get(id)).rejects.toMatchObject({ status: 403 });
+    await expect(otherCreator.admin.contests.update(id, { title: "Wrong" })).rejects.toMatchObject({ status: 403 });
+    await owner.contests.grantRole(id, { userId: 21, role: "contest_manager", reason: "Support" });
+    await manager.admin.contests.update(id, { title: "Updated round" });
+    await expect(entrant.contests.register(id, { displayName: "Test", inviteCode: "wrong" })).rejects.toMatchObject({ status: 403 });
+    const signup = await entrant.contests.register(id, { displayName: " Test ", inviteCode });
+    expect(Object.keys(signup).sort()).toEqual(["contestId", "displayName", "registeredAt", "userId"]);
+    await expect(entrant.contests.get(id)).resolves.toMatchObject({ registered: true, title: "Updated round", problems: [] });
+    await expect(manager.contests.get(id)).resolves.toMatchObject({ problems: [{ displayOrder: 1, label: "P10" }] });
+    await expect(entrant.contests.scoreboard(id)).resolves.toMatchObject({ problems: [], rows: [] });
+    await entrant.contests.cancelRegistration(id);
+    await expect(entrant.contests.get(id)).rejects.toMatchObject({ status: 403 });
+    await manager.admin.contests.archive(id);
+    await expect(owner.contests.get(id)).rejects.toMatchObject({ status: 404 });
+  });
+
+  it("exposes only grantable global role options with role.grant", async () => {
+    const manager = createMockAdapter({ currentUser: { ...mockUser, permissions: ["user.manage"] } });
+    const grantor = createMockAdapter({ currentUser: { ...mockUser, permissions: ["user.manage", "role.grant"] } });
+    expect((await manager.admin.listUsers()).availableRoles).toEqual([]);
+    const { availableRoles } = await grantor.admin.listUsers();
+    expect(availableRoles.map((role) => role.code)).toEqual(["admin", "author", "operator", "reviewer", "root", "user"]);
+    await expect(grantor.admin.rolePermissions()).rejects.toMatchObject({ status: 403 });
   });
 });

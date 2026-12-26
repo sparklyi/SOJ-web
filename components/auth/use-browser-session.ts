@@ -1,8 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { readBrowserSession, restoreSession, sessionChangeEvent } from "@/lib/auth/session";
-import { getApiMode } from "@/lib/api/mode";
+import { restoreSession, sessionChangeEvent } from "@/lib/auth/session";
 
 /**
  * 「这个浏览器现在能不能执行需要登录的动作」。
@@ -42,5 +41,5 @@ export function useBrowserSessionAvailable() {
 
 function browserHasSession() {
   if (typeof window === "undefined") return false;
-  return Boolean(getApiMode() === "http" ? readBrowserSession() : restoreSession(window.localStorage));
+  return Boolean(restoreSession(window.localStorage));
 }

@@ -9,8 +9,6 @@ export function publicationStatusMessageKey(status: ProblemPublicationStatus): M
       return "authoring.publicationStatus.changesRequested";
     case "published":
       return "authoring.publicationStatus.published";
-    case "archived":
-      return "authoring.publicationStatus.archived";
     default:
       return "authoring.publicationStatus.draft";
   }

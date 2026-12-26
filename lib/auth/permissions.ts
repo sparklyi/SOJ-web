@@ -1,28 +1,9 @@
-export const globalRoles = ["user", "author", "reviewer", "operator", "admin", "root"] as const;
-export const contestRoles = ["contest_staff", "contest_manager", "contest_judge"] as const;
+export type Role = string;
+export type GlobalRole = Role;
+export type ContestRole = Role;
 
-/**
- * Global and contest-scoped roles share one union because both can end up in a
- * permission set, but they are granted through different endpoints: global
- * roles through `/admin/users/{id}/roles`, contest roles through
- * `/contests/{id}/roles`. They stay listed separately so a UI never offers a
- * contest role in a global picker, and never offers a global role in the
- * contest picker.
- */
-export const roles = [...globalRoles, ...contestRoles] as const;
-export type Role = (typeof roles)[number];
-export type GlobalRole = (typeof globalRoles)[number];
-export type ContestRole = (typeof contestRoles)[number];
-
-/** Roles that carry every known permission, mirroring the backend authz package. */
-export const fullAccessRoles = ["admin", "root"] as const satisfies readonly GlobalRole[];
-
-/**
- * The phase-one permission catalog. It mirrors the backend authz catalog exactly;
- * the role→permission mapping lives only in `lib/mock/role-permissions.ts`
- * because the running app answers `can()` from the server-issued
- * `user.permissions` list.
- */
+// Each feature checks permission codes from the API. The role catalog and
+// the mapping of roles to permissions are resolved by the server.
 export const permissions = [
   "problem.create",
   "problem.edit_own",
@@ -47,17 +28,9 @@ export const permissions = [
 export type Permission = (typeof permissions)[number];
 
 export function isRole(value: unknown): value is Role {
-  return typeof value === "string" && (roles as readonly string[]).includes(value);
+  return typeof value === "string" && /^[a-z][a-z0-9_]{0,63}$/.test(value);
 }
 
 export function isPermission(value: unknown): value is Permission {
   return typeof value === "string" && (permissions as readonly string[]).includes(value);
-}
-
-export function isGlobalRole(value: unknown): value is GlobalRole {
-  return typeof value === "string" && (globalRoles as readonly string[]).includes(value);
-}
-
-export function isContestRole(value: unknown): value is ContestRole {
-  return typeof value === "string" && (contestRoles as readonly string[]).includes(value);
 }

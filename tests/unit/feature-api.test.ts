@@ -29,7 +29,6 @@ describe("feature api modules", () => {
           id: 7,
           email: "lin@example.com",
           username: "lin-chen",
-          avatar_url: null,
           bio: null,
           roles: ["user"],
           permissions: [],
@@ -62,8 +61,8 @@ describe("feature api modules", () => {
 
   it("returns enabled judge languages from the language catalog", async () => {
     const languages = await listEnabledLanguages(client);
-    expect(languages.items.map((language) => language.engineLanguageId)).toEqual(expect.arrayContaining(["cpp17", "go"]));
-    expect(languages.items.every((language) => language.engine === "soj-agent" && language.enabled)).toBe(true);
+    expect(languages.items.map((language) => language.slug)).toEqual(expect.arrayContaining(["cpp17", "go"]));
+    expect(languages.items.every((language) => language.enabled)).toBe(true);
   });
 
   it("filters problem lists and propagates not found errors", async () => {
@@ -76,16 +75,19 @@ describe("feature api modules", () => {
   it("passes filters and pagination to the adapter without replacing its total", async () => {
     const list = vi.fn(async () => ({ items: [], total: 150 }));
     const apiClient = { ...client, problems: { ...client.problems, list } };
-    const result = await listProblems({ tag: "math", page: 2, pageSize: 20 }, apiClient);
-    expect(list).toHaveBeenCalledWith(expect.objectContaining({ tag: "math", page: 2, pageSize: 20 }));
+    const result = await listProblems({ tagId: 22, page: 2, pageSize: 20 }, apiClient);
+    expect(list).toHaveBeenCalledWith(expect.objectContaining({ tagId: 22, page: 2, pageSize: 20 }));
     expect(result).toEqual({ items: [], total: 150 });
   });
 
   it("returns submissions with display state", async () => {
-    const submissions = await listSubmissions(client);
+    await expect(listSubmissions(client)).rejects.toMatchObject({ status: 401 });
+    saveSession(window.localStorage, createMockSession(mockUser));
+    const authed = createApiClient({ mode: "mock" });
+    const submissions = await listSubmissions(authed);
     expect(submissions.items[0]?.displayState.tone).toBeTruthy();
 
-    const submission = await getSubmission(4, client);
+    const submission = await getSubmission(4, authed);
     expect(submission.displayState.terminal).toBe(true);
   });
 
@@ -104,6 +106,19 @@ describe("feature api modules", () => {
 
     const arena = await getContestArenaEvents(1, authedClient);
     expect(arena.length).toBeGreaterThan(1);
+  });
+
+  it("filters arena events on the server and preserves list totals across pages", async () => {
+    const submissionList = vi.fn(async () => ({ items: [], total: 203 }));
+    const contestList = vi.fn(async () => ({ items: [], total: 156 }));
+    const api = { ...client, submissions: { ...client.submissions, list: submissionList }, contests: { ...client.contests, list: contestList } };
+    await getContestArenaEvents(3, api);
+    expect(submissionList).toHaveBeenCalledWith({ contestId: 3, page: 1, pageSize: 8 });
+    const page = { page: 6, pageSize: 20 };
+    expect((await listSubmissions(api, page)).total).toBe(203);
+    expect(submissionList).toHaveBeenLastCalledWith(page);
+    expect((await listContests(api, mockUser, page)).total).toBe(156);
+    expect(contestList).toHaveBeenCalledWith(page);
   });
 
   it("uses client contest scoreboard when the adapter implements it", async () => {
@@ -128,7 +143,8 @@ describe("feature api modules", () => {
           id: 99,
           ownerUserId: 1,
           title: "Backend Cup",
-          type: "acm" as const,
+          visibility: "public" as const,
+          currentUserPermissions: [],
           status: "running" as const,
           startsAt: "2026-07-08T10:00:00Z",
           endsAt: "2026-07-08T12:00:00Z",

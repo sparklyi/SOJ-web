@@ -29,6 +29,7 @@ type AuthFormProps = {
    * 属于表单本身，不该寄生在旁边另一张卡片里。
    */
   footer?: ReactNode;
+  resumeUserId?: number;
 };
 
 type FieldErrors = {
@@ -37,7 +38,7 @@ type FieldErrors = {
   password?: string;
 };
 
-export function AuthForm({ mode, chrome = "panel", footer }: AuthFormProps) {
+export function AuthForm({ mode, chrome = "panel", footer, resumeUserId }: AuthFormProps) {
   const router = useRouter();
   const { localize, t } = useI18n();
   const [errors, setErrors] = useState<FieldErrors>({});
@@ -64,8 +65,12 @@ export function AuthForm({ mode, chrome = "panel", footer }: AuthFormProps) {
         ? await client.auth.register({ email, username, password })
         : await client.auth.login({ email, password });
 
+      if (resumeUserId !== undefined && session.user.id !== resumeUserId) {
+        setApiError(t("auth.expired.wrongAccount"));
+        return;
+      }
       saveSession(window.localStorage, session);
-      router.push(localize("/me"));
+      if (resumeUserId === undefined) router.push(localize("/me"));
     } catch (error) {
       setApiError(errorMessage(error, t("auth.error.authenticationFailed")));
     } finally {
@@ -84,8 +89,8 @@ export function AuthForm({ mode, chrome = "panel", footer }: AuthFormProps) {
       }
       onSubmit={submit}
     >
-      <Input id={mode + "-email"} name="email" label={t("auth.form.email")} type="email" autoComplete="email" error={errors.email} />
-      {isRegister ? <Input id="register-username" name="username" label={t("auth.form.username")} autoComplete="username" error={errors.username} /> : null}
+      <Input id={mode + "-email"} name="email" label={t("auth.form.email")} type="email" maxLength={254} autoComplete="email" error={errors.email} />
+      {isRegister ? <Input id="register-username" name="username" maxLength={64} label={t("auth.form.username")} autoComplete="username" error={errors.username} /> : null}
       <Input
         id={mode + "-password"}
         name="password"
@@ -116,7 +121,8 @@ function validate(input: { email: string; username: string; password: string }, 
   if (input.email && !input.email.includes("@")) errors.email = t("auth.validation.emailInvalid");
   if (isRegister && !input.username) errors.username = t("auth.validation.usernameRequired");
   if (!input.password) errors.password = t("auth.validation.passwordRequired");
-  if (input.password && input.password.length < 8) errors.password = t("auth.validation.passwordMin");
+  if (input.password && Array.from(input.password).length < 8) errors.password = t("auth.validation.passwordMin");
+  if (isRegister && new TextEncoder().encode(input.password).length > 72) errors.password = t("auth.validation.passwordMax");
   return errors;
 }
 

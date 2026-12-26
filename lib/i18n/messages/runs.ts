@@ -6,6 +6,7 @@
  * （`components/soj/code-workspace.tsx`）使用，不在这里重复一份。
  */
 export const runMessages = {
+  "runs.expired": { en: "This result has expired. Run your code again.", "zh-CN": "自测结果已过期，请重新运行代码。" },
   "runs.finished": { en: "Finished", "zh-CN": "运行完成" },
   "runs.stillRunningElapsed": { en: "still running ({elapsed})", "zh-CN": "仍在运行（已 {elapsed}）" },
   "runs.stillRunningHint": {

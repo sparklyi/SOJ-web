@@ -70,7 +70,7 @@ export function TestcaseStep({ testcaseSet, findings, warnings, busy, onUpload }
             <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3">
               <DataPoint label={t("authoring.cases")} value={String(testcaseSet.caseCount)} />
               <DataPoint label={t("authoring.size")} value={`${testcaseSet.sizeBytes} B`} />
-              <DataPoint label={t("authoring.version")} value={`v${testcaseSet.version}`} />
+              <DataPoint label={t("authoring.details.testcaseId")} value={`#${testcaseSet.id}`} />
             </dl>
           </section>
         ) : null}

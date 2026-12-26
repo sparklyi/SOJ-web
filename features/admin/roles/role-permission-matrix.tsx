@@ -2,7 +2,7 @@
 
 import { FormEvent, useEffect, useState } from "react";
 import { Info, KeyRound } from "lucide-react";
-import { PermissionGate, roleMessageKey } from "@/components/auth/permission-gate";
+import { PermissionGate, roleLabel } from "@/components/auth/permission-gate";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -26,6 +26,7 @@ type MatrixState =
   | { status: "ready"; matrix: RolePermissionMatrix };
 
 type Feedback = { tone: "success" | "danger"; message: string };
+type RoleEdits = ReadonlyMap<Role, Permission[]>;
 
 /** The groups the matrix renders, in display order. */
 const groupOrder = ["problem", "submission", "contest", "judge", "user", "role", "system", "audit"] as const;
@@ -45,7 +46,7 @@ function RolePermissionBoard() {
   const { t } = useI18n();
   const [state, setState] = useState<MatrixState>({ status: "loading" });
   /** Working permission sets for roles the operator has toggled, keyed by role code. */
-  const [edits, setEdits] = useState<Record<string, Permission[]>>({});
+  const [edits, setEdits] = useState<RoleEdits>(() => new Map());
   const [reasonRole, setReasonRole] = useState<Role | null>(null);
   const [reason, setReason] = useState("");
   const [reasonError, setReasonError] = useState<string | null>(null);
@@ -59,7 +60,7 @@ function RolePermissionBoard() {
       .then((matrix) => {
         if (!active) return;
         setState({ status: "ready", matrix });
-        setEdits({});
+        setEdits(new Map());
       })
       .catch((cause) => {
         if (active) setState({ status: "error", message: cause instanceof Error ? cause.message : t("admin.failed") });
@@ -80,21 +81,19 @@ function RolePermissionBoard() {
     if (state.status !== "ready") return;
     const catalog = state.matrix.permissions;
     setEdits((current) => {
-      const next = new Set(current[role.code] ?? role.permissions);
+      const next = new Set(current.get(role.code) ?? role.permissions);
       if (checked) next.add(permission.code);
       else next.delete(permission.code);
       const ordered = catalog.filter((entry) => next.has(entry.code)).map((entry) => entry.code);
-      if (samePermissions(ordered, role.permissions)) {
-        const rest = { ...current };
-        delete rest[role.code];
-        return rest;
-      }
-      return { ...current, [role.code]: ordered };
+      const updated = new Map(current);
+      if (samePermissions(ordered, role.permissions)) updated.delete(role.code);
+      else updated.set(role.code, ordered);
+      return updated;
     });
   }
 
   async function save(role: RolePermissionEntry, reasonText: string) {
-    const permissions = edits[role.code] ?? role.permissions;
+    const permissions = edits.get(role.code) ?? role.permissions;
     setSavingRole(role.code);
     setFeedback(null);
     try {
@@ -105,8 +104,8 @@ function RolePermissionBoard() {
           : current,
       );
       setEdits((current) => {
-        const rest = { ...current };
-        delete rest[role.code];
+        const rest = new Map(current);
+        rest.delete(role.code);
         return rest;
       });
       closeReason();
@@ -154,7 +153,7 @@ function RolePermissionBoard() {
                     <RoleHeader
                       key={role.code}
                       role={role}
-                      dirty={isDirty(role, edits)}
+                      dirty={edits.has(role.code)}
                       saving={savingRole === role.code}
                       onSave={() => {
                         setReason("");
@@ -237,7 +236,7 @@ type GroupRowsProps = {
   group: PermissionGroup;
   rows: PermissionCatalogEntry[];
   roles: RolePermissionEntry[];
-  edits: Record<string, Permission[]>;
+  edits: RoleEdits;
   onToggle: (role: RolePermissionEntry, permission: PermissionCatalogEntry, checked: boolean) => void;
 };
 
@@ -279,13 +278,13 @@ function PermissionCell({
 }: {
   role: RolePermissionEntry;
   permission: PermissionCatalogEntry;
-  edits: Record<string, Permission[]>;
+  edits: RoleEdits;
   onToggle: GroupRowsProps["onToggle"];
 }) {
   const { t } = useI18n();
   const disabledReason = disabledCellReason(role, permission, t);
-  const working = edits[role.code] ?? role.permissions;
-  const checked = role.locked || working.includes(permission.code);
+  const working = edits.get(role.code) ?? role.permissions;
+  const checked = working.includes(permission.code);
 
   return (
     <TableCell>
@@ -311,7 +310,7 @@ function RoleHeader({ role, dirty, saving, onSave }: { role: RolePermissionEntry
     <TableHeaderCell className="align-top">
       <div className="grid gap-1.5">
         <span className="flex items-center gap-1.5 whitespace-nowrap text-soj-text">
-          {t(roleMessageKey(role.code))}
+          {roleLabel(t, role.code, role.displayName)}
           <Badge tone={role.scope === "contest" ? "info" : "neutral"} size="sm">
             {t(scopeKey(role.scope))}
           </Badge>
@@ -327,7 +326,7 @@ function RoleHeader({ role, dirty, saving, onSave }: { role: RolePermissionEntry
             variant="secondary"
             disabled={!dirty}
             loading={saving}
-            aria-label={`${t("admin.roles.save")} ${t(roleMessageKey(role.code))}`}
+            aria-label={`${t("admin.roles.save")} ${roleLabel(t, role.code, role.displayName)}`}
             onClick={onSave}
           >
             {t("admin.roles.save")}
@@ -375,11 +374,6 @@ function disabledCellReason(role: RolePermissionEntry, permission: PermissionCat
   if (!permission.delegable) return t("admin.roles.nonDelegable");
   if (permission.scope !== role.scope) return t("admin.roles.scopeMismatch");
   return null;
-}
-
-function isDirty(role: RolePermissionEntry, edits: Record<string, Permission[]>): boolean {
-  const working = edits[role.code];
-  return working !== undefined && !samePermissions(working, role.permissions);
 }
 
 function samePermissions(left: readonly Permission[], right: readonly Permission[]): boolean {

@@ -9,7 +9,7 @@ let server: Server;
 let queries: URLSearchParams[] = [];
 const problems = Array.from({ length: 250 }, (_, index) => {
   const id = index + 1;
-  return { id, title: `Problem ${id}`, slug: `problem-${id}`, difficulty: id > 100 ? "hard" : "easy", tags: id > 100 ? ["later-page"] : ["basics"], status: "published", visibility: "public", owner_user_id: 7, limits: { time_limit_ms: 1000, memory_limit_kb: 262144 }, created_at: "2026-10-01T00:00:00Z", updated_at: "2026-10-01T00:00:00Z", accepted_count: 0, submission_count: 0 };
+  return { id, title: `Problem ${id}`, difficulty: id > 100 ? "hard" : "easy", tags: id > 100 ? [{ id: 22, name: "C++" }] : [{ id: 11, name: "中文" }], status: "published", visibility: "public", owner_user_id: 7, limits: { time_limit_ms: 1000, memory_limit_kb: 262144 }, created_at: "2026-10-01T00:00:00Z", updated_at: "2026-10-01T00:00:00Z", accepted_count: 0, submission_count: 0 };
 });
 
 test.beforeAll(async () => {
@@ -21,9 +21,9 @@ test.beforeAll(async () => {
       queries.push(params);
       let items = problems;
       const keyword = params.get("keyword")?.toLowerCase();
-      if (keyword) items = items.filter((item) => `${item.title} ${item.slug}`.toLowerCase().includes(keyword));
+      if (keyword) items = items.filter((item) => item.title.toLowerCase().includes(keyword));
       if (params.has("difficulty")) items = items.filter((item) => item.difficulty === params.get("difficulty"));
-      if (params.has("tag")) items = items.filter((item) => item.tags.includes(params.get("tag")!));
+      if (params.has("tag_id")) items = items.filter((item) => item.tags.some((tag) => tag.id === Number(params.get("tag_id"))));
       const page = Number(params.get("page") ?? 1);
       const size = Number(params.get("page_size") ?? 20);
       response.end(JSON.stringify({ data: { items: items.slice((page - 1) * size, page * size), total: items.length, page, page_size: size }, error: null }));
@@ -79,15 +79,17 @@ test("filters find problems beyond the first 100 and reset the page", async ({ p
   await expect(page.locator("tbody tr")).toContainText("Problem 150");
   expect(new URL(page.url()).searchParams.has("page")).toBe(false);
   await page.getByLabel("Search problems").fill("");
-  await page.getByRole("combobox", { name: "Tag", exact: true }).fill("later-page");
+  await page.getByRole("combobox", { name: "Tag ID", exact: true }).fill("22");
   await page.getByRole("button", { name: "Apply filters" }).click();
   await expect(page.locator("tbody tr")).toHaveCount(20);
   await expect(page.locator("tbody tr").first()).toContainText("Problem 101");
   await expect(page.getByText("150 total", { exact: true })).toBeVisible();
+  await expect(page.locator("tbody tr").first()).toContainText("C++");
+  expect(new URL(page.url()).searchParams.get("tag_id")).toBe("22");
   await page.getByRole("group", { name: "Difficulty" }).getByRole("button", { name: "Hard" }).click();
   await expect(page).toHaveURL(/difficulty=hard/);
   await expect(page.locator("tbody tr").first()).toContainText("Problem 101");
-  expect(queries.some((query) => query.get("tag") === "later-page" && query.get("difficulty") === "hard")).toBe(true);
+  expect(queries.some((query) => query.get("tag_id") === "22" && query.get("difficulty") === "hard")).toBe(true);
 });
 
 test("empty filters keep the keyword and recover to a valid page", async ({ page }) => {
@@ -119,7 +121,7 @@ test("out-of-range pages clamp to the last page and pagination fits mobile", asy
 
 test("owned problems also use URL pagination and the backend total", async ({ page }) => {
   await page.addInitScript(() => {
-    window.localStorage.setItem("soj.session", JSON.stringify({ accessToken: "fixture-access", refreshToken: "fixture-refresh", user: { id: 7, handle: "test-author", displayName: "test-author", roles: ["author"], permissions: ["problem.create"] }, expiresAt: "2099-01-01T00:00:00Z" }));
+    window.localStorage.setItem("soj.session", JSON.stringify({ accessToken: "fixture-access", user: { id: 7, handle: "test-author", displayName: "test-author", roles: ["author"], permissions: ["problem.create"] }, expiresAt: "2099-01-01T00:00:00Z" }));
   });
   await page.goto("/en/manage/problems?page=2");
   const owned = page.getByRole("region", { name: "Owned problems" });

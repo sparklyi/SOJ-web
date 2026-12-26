@@ -29,9 +29,7 @@ function mapSubmissionResult(input: NonNullable<SubmissionResponse["result"]>): 
     timeMs: input.time_ms ?? undefined,
     memoryKb: input.memory_kb ?? undefined,
     firstFailedCaseIndex: input.first_failed_case_index ?? undefined,
-    firstFailedGroup: input.first_failed_group ?? undefined,
-    errorClass: input.error_class ?? undefined,
-    safeSummary: input.safe_summary ?? undefined,
+    compileOutput: input.compile_output,
     updatedAt: input.updated_at,
   };
 }
@@ -39,31 +37,23 @@ function mapSubmissionResult(input: NonNullable<SubmissionResponse["result"]>): 
 function mapSubmissionCase(input: NonNullable<SubmissionResponse["cases"]>[number]): SubmissionCase {
   return {
     caseIndex: input.case_index,
-    groupName: input.group_name ?? undefined,
     status: input.status,
-    timeMs: input.time_ms ?? undefined,
+    timeMs: input.time_ms,
     memoryKb: input.memory_kb ?? undefined,
     checkerMessage: input.checker_message ?? undefined,
-    outputDiffSummary: input.output_diff_summary ?? undefined,
   };
 }
 
 function mapSubmissionDiagnostics(input: NonNullable<SubmissionResponse["admin_diagnostics"]>): SubmissionAdminDiagnostics {
   return {
     attemptId: input.attempt_id,
-    attemptNo: input.attempt_no,
-    protocolVersion: input.protocol_version,
-    judgeCoreVersion: input.judge_core_version,
-    judgeEngine: input.judge_engine,
-    judgeAgentId: input.judge_agent_id ?? undefined,
-    languageRuntime: input.language_runtime ?? undefined,
-    sandboxBackend: input.sandbox_backend ?? undefined,
-    sandboxProfile: input.sandbox_profile ?? undefined,
-    traceId: input.trace_id ?? undefined,
-    compileOutputSummary: input.compile_output_summary ?? undefined,
-    stderrSummary: input.stderr_summary ?? undefined,
-    errorClass: input.error_class ?? undefined,
-    errorMessage: input.error_message ?? undefined,
+    status: input.status,
+    languageRuntime: input.language_runtime,
+    traceId: input.trace_id,
+    compileOutput: input.compile_output,
+    errorMessage: input.error_message,
+    dispatchedAt: input.dispatched_at,
+    finishedAt: input.finished_at,
   };
 }
 

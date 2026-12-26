@@ -1,8 +1,11 @@
 "use client";
 
+import { useState } from "react";
+import { Pagination } from "@/components/ui/pagination";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Panel } from "@/components/ui/panel";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useAuth } from "@/components/providers/auth-provider";
 import { useAuthedData } from "@/components/auth/use-authed-data";
 import { createBrowserApiClient } from "@/lib/api/client";
 import { useI18n } from "@/components/providers/i18n-provider";
@@ -16,10 +19,25 @@ import { ContestList } from "@/features/contests/detail/contest-list";
  * 这里只在已登录的前提下带 token 取数。
  */
 export function ContestListClient() {
-  const { t } = useI18n();
-  const state = useAuthedData(() => listContests(createBrowserApiClient()));
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
+  return (
+    <ContestPage
+      key={`${page}-${pageSize}`}
+      page={page}
+      pageSize={pageSize}
+      onPageChange={setPage}
+      onPageSizeChange={(size) => { setPage(1); setPageSize(size); }}
+    />
+  );
+}
 
-  if (state.status === "loading" || state.status === "auth") {
+function ContestPage(paging: Omit<React.ComponentProps<typeof Pagination>, "total">) {
+  const { t } = useI18n();
+  const { user } = useAuth();
+  const state = useAuthedData(() => listContests(createBrowserApiClient(), user, { page: paging.page, pageSize: paging.pageSize }));
+
+  if (state.status === "loading") {
     return (
       <div className="grid gap-4" aria-hidden>
         <Skeleton className="h-64 w-full" />
@@ -38,7 +56,7 @@ export function ContestListClient() {
     );
   }
 
-  if (state.data.items.length === 0) {
+  if (state.data.total === 0) {
     return (
       <Panel>
         <EmptyState title={t("contests.list.empty")} description={t("contests.list.emptyDescription")} />
@@ -46,5 +64,10 @@ export function ContestListClient() {
     );
   }
 
-  return <ContestList contests={state.data.items} />;
+  return (
+    <>
+      <ContestList contests={state.data.items} total={state.data.total} />
+      <Pagination {...paging} total={state.data.total} />
+    </>
+  );
 }

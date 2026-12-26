@@ -7,26 +7,22 @@ export type ApiMode = "mock" | "http";
 
 export type ProblemDifficulty = "easy" | "medium" | "hard";
 export type ProblemStatus = "todo" | "attempted" | "accepted";
-export type ProblemPublicationStatus = "draft" | "in_review" | "changes_requested" | "published" | "archived";
+export type ProblemPublicationStatus = "draft" | "in_review" | "changes_requested" | "published";
 export type ProblemVisibility = "private" | "public" | "contest_only";
+
+export type ProblemTag = { id: number; name: string };
 
 export type ProblemSummary = {
   id: number;
-  slug: string;
   title: string;
   difficulty: ProblemDifficulty;
-  tags: string[];
+  tags: ProblemTag[];
   status: ProblemStatus;
   acceptedCount: number;
   submissionCount: number;
 };
 
-export type ProblemDetail = ProblemSummary & {
-  statement: string;
-  input: string;
-  output: string;
-  examples: Array<{ input: string; output: string }>;
-  constraints: string[];
+export type ProblemDetail = ProblemSummary & ProblemStatementInput & {
   timeLimitMs: number;
   memoryLimitKb: number;
 };
@@ -34,11 +30,11 @@ export type ProblemDetail = ProblemSummary & {
 export type AuthoringProblem = {
   id: number;
   title: string;
-  slug: string;
   difficulty: ProblemDifficulty;
   visibility: ProblemVisibility;
   publicationStatus: ProblemPublicationStatus;
-  tags: string[];
+  deletedAt?: string;
+  tags: ProblemTag[];
   timeLimitMs: number;
   memoryLimitKb: number;
   ownerUserId: number;
@@ -46,7 +42,7 @@ export type AuthoringProblem = {
   updatedAt: string;
 };
 
-/** 创建题目时服务端负责生成 slug，其余字段可选并回落到平台默认值。 */
+/** 标题必填，其他字段可使用平台默认值。 */
 export type ProblemCreateInput = {
   title: string;
   difficulty?: ProblemDifficulty;
@@ -59,17 +55,13 @@ export type ProblemUpdateInput = Partial<ProblemCreateInput>;
 
 /** 题面不再携带标题：服务端写入 problem.title 的当前值。 */
 export type ProblemStatementInput = {
-  description: string;
-  inputDescription: string;
-  outputDescription: string;
+  content: string;
   samples: Array<{ input: string; output: string; explanation?: string }>;
-  hint: string;
-  source: string;
+  source?: string;
 };
 
 export type AuthoringStatement = ProblemStatementInput & {
   problemId: number;
-  version: number;
   title: string;
 };
 
@@ -85,32 +77,20 @@ export type TestcaseFinding = {
 export type AuthoringTestcaseSet = {
   id: number;
   problemId: number;
-  version: number;
   checksumSha256: string;
   sizeBytes: number;
   caseCount: number;
   isCurrent: boolean;
-  createdAt: string;
+  uploadedAt: string;
+  uploadedByUserId: number;
 };
 
 /** 上传响应内联 warnings；warnings 不持久化，GET authoring 里没有这一层。 */
 export type UploadedTestcaseSet = AuthoringTestcaseSet & { warnings: TestcaseFinding[] };
 
-export type ProblemCheckFinding = {
-  id: number;
-  severity: "info" | "warning" | "error";
-  code: string;
-  message: string;
-  caseIndex?: number;
-  testcaseKey?: string;
-};
-
-export type ProblemCheckRun = {
-  id: number;
+export type ProblemCheck = {
   problemId: number;
-  statementId?: number;
   testcaseSetId?: number;
-  status: "queued" | "running" | "completed" | "failed" | "canceled";
   summary: {
     caseCount: number;
     findingCount: number;
@@ -121,11 +101,10 @@ export type ProblemCheckRun = {
     zipReadable: boolean;
     valid: boolean;
   };
-  findings: ProblemCheckFinding[];
-  createdAt: string;
+  findings: TestcaseFinding[];
 };
 
-export type AuthoringStepKey = "create" | "statement" | "testcase" | "check" | "review";
+export type AuthoringStepKey = "create" | "statement" | "testcase" | "review";
 export type AuthoringStepStatus = "done" | "todo";
 
 export type ProblemAuthoringStep = {
@@ -151,13 +130,12 @@ export type ProblemAuthoringState = {
   problem: AuthoringProblem;
   statement?: AuthoringStatement;
   testcaseSet?: AuthoringTestcaseSet;
-  latestCheck?: ProblemCheckRun;
   flow: ProblemAuthoringFlow;
   publishable: boolean;
   blockers: ProblemAuthoringBlocker[];
 };
 
-export type ContestStatus = "scheduled" | "running" | "frozen" | "ended" | "unsealed";
+export type ContestStatus = "scheduled" | "running" | "frozen" | "ended" | "draft";
 
 export type ContestSummary = {
   id: number;
@@ -169,27 +147,25 @@ export type ContestSummary = {
   freezeAt: string;
   registered: boolean;
   currentUserRoles: ContestRole[];
-  problems: Array<{ problemId: number; alias: string; title: string }>;
+  currentUserPermissions: Permission[];
+  visibility: ContestVisibility;
+  problems: Array<{ problemId: number; label: string; displayOrder: number; title: string }>;
 };
 
 export type ContestRegistrationInput = {
   displayName: string;
-  email: string;
   inviteCode?: string;
 };
 
 export type ContestRegistration = {
-  id: number;
   contestId: number;
   userId: number;
   displayName: string;
-  email: string;
-  status: "active" | "canceled";
   registeredAt: string;
 };
 
 /** 后台竞赛列表保留发布状态与可见性；选手端 ContestSummary 把它们折算成进行时态。 */
-export type AdminContestStatus = "draft" | "published" | "running" | "ended" | "archived";
+export type AdminContestStatus = "draft" | "published" | "running" | "ended";
 export type ContestVisibility = "public" | "private";
 
 export type AdminContest = {
@@ -201,7 +177,7 @@ export type AdminContest = {
   startsAt: string;
   endsAt: string;
   freezeAt: string;
-  problems: Array<{ problemId: number; alias: string; title: string }>;
+  problems: Array<{ problemId: number; label: string; displayOrder: number; title: string }>;
   createdAt: string;
   updatedAt: string;
 };
@@ -210,13 +186,15 @@ export type AdminContestInput = {
   title: string;
   description?: string;
   visibility: ContestVisibility;
-  status: AdminContestStatus;
+  status: "draft" | "published";
   startAt: string;
   endAt: string;
   freezeAt: string;
   inviteCode?: string;
-  problems?: Array<{ problemId: number; alias: string }>;
+  problems?: Array<{ problemId: number; label: string }>;
 };
+
+export type AdminContestUpdate = Partial<AdminContestInput>;
 
 export type AdminContestFilter = {
   keyword?: string;
@@ -227,7 +205,7 @@ export type AdminContestFilter = {
 
 export type JudgeStatus =
   | "queued"
-  | "compiling"
+  | "frozen"
   | "running"
   | "accepted"
   | "wrong_answer"
@@ -260,10 +238,6 @@ export type SubmissionSummary = {
   result?: SubmissionResult;
   cases?: SubmissionCase[];
   adminDiagnostics?: SubmissionAdminDiagnostics;
-  contestImpact?: {
-    penalty?: string;
-    rankMovement?: string;
-  };
   submittedAt: string;
 };
 
@@ -273,20 +247,16 @@ export type SubmissionResult = {
   timeMs?: number;
   memoryKb?: number;
   firstFailedCaseIndex?: number;
-  firstFailedGroup?: string;
-  errorClass?: string;
-  safeSummary?: Record<string, unknown>;
+  compileOutput?: string;
   updatedAt: string;
 };
 
 export type SubmissionCase = {
   caseIndex: number;
-  groupName?: string;
   status: JudgeStatus;
-  timeMs?: number;
+  timeMs: number;
   memoryKb?: number;
   checkerMessage?: string;
-  outputDiffSummary?: string;
 };
 
 /** 提交源码。仅本人、全局管理员、以及本场比赛的 owner/judge 可读。 */
@@ -297,19 +267,13 @@ export type SubmissionSource = {
 
 export type SubmissionAdminDiagnostics = {
   attemptId: number;
-  attemptNo: number;
-  protocolVersion: string;
-  judgeCoreVersion: string;
-  judgeEngine: string;
-  judgeAgentId?: string;
+  status: JudgeStatus;
   languageRuntime?: string;
-  sandboxBackend?: string;
-  sandboxProfile?: string;
   traceId?: string;
-  compileOutputSummary?: string;
-  stderrSummary?: string;
-  errorClass?: string;
+  compileOutput?: string;
   errorMessage?: string;
+  dispatchedAt?: string;
+  finishedAt?: string;
 };
 
 export type CreateRunInput = {
@@ -352,21 +316,17 @@ export type SiteFacts = {
 
 export type JudgeLanguage = {
   id: number;
-  engine: string;
-  engineLanguageId: string;
+  slug: string;
   name: string;
-  version?: string;
-  compileCommand?: string;
-  runCommand?: string;
-  defaultTimeLimitMs: number;
-  defaultMemoryLimitKb: number;
+  timeLimitMs: number;
+  memoryLimitKb: number;
   enabled: boolean;
 };
 
 export type AdminLanguageUpdateInput = {
   enabled?: boolean;
-  defaultTimeLimitMs?: number;
-  defaultMemoryLimitKb?: number;
+  timeLimitMs?: number;
+  memoryLimitKb?: number;
 };
 
 /**
@@ -378,7 +338,7 @@ export type AdminProblemFilter = {
   status?: ProblemPublicationStatus;
   owner?: string;
   visibility?: ProblemVisibility;
-  tag?: string;
+  tagId?: number;
   page?: number;
   pageSize?: number;
 };
@@ -402,35 +362,39 @@ export type RejudgeBatch = {
   id: number;
   problemId?: number;
   contestId?: number;
-  requestedBy: number;
+  requestedByUserId: number;
+  requestReason: string;
+  requestedAt: string;
+  canceledByUserId?: number;
+  cancelReason?: string;
+  canceledAt?: string;
   status: RejudgeBatchStatus;
-  reason: string;
   totalCount: number;
   completedCount: number;
   failedCount: number;
   canceledCount: number;
-  errorMessage?: string;
-  startedAt?: string;
   finishedAt?: string;
-  createdAt: string;
-  updatedAt: string;
 };
 
 export type RejudgeBatchItem = {
-  id: number;
+  attemptId: number;
   batchId: number;
   submissionId: number;
-  taskId: number;
-  attemptId?: number;
   status: RejudgeBatchStatus;
-  errorMessage?: string;
-  startedAt?: string;
+  createdAt: string;
+  dispatchedAt?: string;
   finishedAt?: string;
+  updatedAt: string;
 };
 
 export type RejudgeBatchDetail = {
   batch: RejudgeBatch;
   items: RejudgeBatchItem[];
+};
+
+export type ContestRoleList = {
+  assignments: ContestRoleAssignment[];
+  availableRoles: Array<{ code: string; displayName: string }>;
 };
 
 export type ContestRoleAssignment = {
@@ -465,9 +429,12 @@ export type PermissionCatalogEntry = {
 
 /** One role column of the permission matrix. */
 export type RolePermissionEntry = {
+  id: number;
+  displayName: string;
+  isSystem: boolean;
   code: Role;
   scope: PermissionScope;
-  /** admin/root always hold every permission and are not editable. */
+  /** Locked roles cannot be edited. */
   locked: boolean;
   permissions: Permission[];
 };
@@ -501,11 +468,15 @@ export type AuditAction =
   | "user.disabled"
   | "user.enabled"
   | "user.deleted"
+  | "user.updated"
+  | "user.restored"
   | "language.enabled"
   | "language.disabled"
   | "problem.archived"
   | "problem.restored"
   | "contest.archived"
+  | "contest.role.granted"
+  | "contest.role.revoked"
   | "role.permissions.updated";
 
 export type AuditObjectType = "user" | "language" | "problem" | "contest" | "role";
@@ -516,8 +487,7 @@ export type AuditEvent = {
   actorUsername?: string;
   action: AuditAction;
   objectType: AuditObjectType;
-  /** A role has no numeric id: role events carry null and put the code in metadata. */
-  objectId: number | null;
+  objectId: number;
   reason?: string;
   metadata?: Record<string, unknown>;
   createdAt: string;
@@ -545,31 +515,34 @@ export type PageResult<T> = {
   total: number;
 };
 
+export type AvailableRole = { code: string; displayName: string };
+export type AdminUserPage = PageResult<AdminUser> & { availableRoles: AvailableRole[] };
+export type PageFilter = { page?: number; pageSize?: number };
+export type SubmissionFilter = PageFilter & { contestId?: number };
+
 export type ApiClient = {
   auth: {
     login: (input: { email: string; password: string }) => Promise<AuthSession>;
     register: (input: { email: string; username: string; password: string }) => Promise<AuthSession>;
-    refresh: (input: { refreshToken: string }) => Promise<AuthSession>;
-    logout: (input?: { refreshToken?: string }) => Promise<void>;
     me: () => Promise<CurrentUser | null>;
   };
   problems: {
     list: (filter?: ProblemFilter) => Promise<PageResult<ProblemSummary>>;
-    get: (id: number) => Promise<ProblemDetail>;
+    get: (id: number, contestId?: number) => Promise<ProblemDetail>;
     listMine: (filter?: Pick<ProblemFilter, "page" | "pageSize">) => Promise<PageResult<AuthoringProblem>>;
     create: (input: ProblemCreateInput) => Promise<AuthoringProblem>;
     update: (id: number, input: ProblemUpdateInput) => Promise<AuthoringProblem>;
     saveStatement: (id: number, input: ProblemStatementInput) => Promise<AuthoringStatement>;
     uploadTestcases: (id: number, input: { archive: File }) => Promise<UploadedTestcaseSet>;
     getAuthoringState: (id: number) => Promise<ProblemAuthoringState>;
-    runCheck: (id: number) => Promise<ProblemCheckRun>;
+    runCheck: (id: number) => Promise<ProblemCheck>;
     submitReview: (id: number) => Promise<AuthoringProblem>;
     reviewQueue: () => Promise<PageResult<AuthoringProblem>>;
     decideReview: (id: number, input: { decision: ReviewDecision; comment?: string }) => Promise<AuthoringProblem>;
     reviewEvents: (id: number) => Promise<ProblemReviewEvent[]>;
   };
   submissions: {
-    list: () => Promise<PageResult<SubmissionSummary>>;
+    list: (filter?: SubmissionFilter) => Promise<PageResult<SubmissionSummary>>;
     get: (id: number) => Promise<SubmissionSummary>;
     source: (id: number) => Promise<SubmissionSource>;
     create: (input: CreateSubmissionInput) => Promise<SubmissionSummary>;
@@ -579,16 +552,17 @@ export type ApiClient = {
     get: (id: number) => Promise<RunSummary>;
   };
   contests: {
-    list: () => Promise<PageResult<ContestSummary>>;
+    list: (filter?: PageFilter) => Promise<PageResult<ContestSummary>>;
     get: (id: number) => Promise<ContestSummary>;
     register: (id: number, input: ContestRegistrationInput) => Promise<ContestRegistration>;
+    cancelRegistration: (id: number) => Promise<void>;
     scoreboard: (id: number) => Promise<ScoreboardModel>;
-    listRoles: (id: number) => Promise<ContestRoleAssignment[]>;
+    listRoles: (id: number) => Promise<ContestRoleList>;
     grantRole: (id: number, input: { userId: number; role: ContestRole; reason: string }) => Promise<ContestRoleAssignment>;
     revokeRole: (id: number, input: { userId: number; role: ContestRole; reason: string }) => Promise<void>;
   };
   languages: {
-    list: (filter?: { enabled?: boolean; engine?: string }) => Promise<PageResult<JudgeLanguage>>;
+    list: () => Promise<PageResult<JudgeLanguage>>;
   };
   stats: {
     /** 站级聚合（首页三数），后端 Redis 缓存 + 写路径刷新。 */
@@ -601,12 +575,12 @@ export type ApiClient = {
     cancel: (id: number, input: { reason: string }) => Promise<RejudgeBatch>;
   };
   admin: {
-    listUsers: (filter?: { keyword?: string; status?: AdminUserStatus; page?: number; pageSize?: number }) => Promise<PageResult<AdminUser>>;
+    listUsers: (filter?: { keyword?: string; status?: AdminUserStatus; page?: number; pageSize?: number }) => Promise<AdminUserPage>;
     updateUser: (id: number, input: { username?: string; bio?: string | null; status?: AdminUserStatus }) => Promise<AdminUser>;
     grantRole: (id: number, input: { role: GlobalRole; reason: string }) => Promise<GlobalRoleAssignment>;
     revokeRole: (id: number, input: { role: GlobalRole; reason: string }) => Promise<void>;
     languages: {
-      list: (filter?: { enabled?: boolean; engine?: string; page?: number; pageSize?: number }) => Promise<PageResult<JudgeLanguage>>;
+      list: (filter?: { enabled?: boolean; page?: number; pageSize?: number }) => Promise<PageResult<JudgeLanguage>>;
       update: (id: number, input: AdminLanguageUpdateInput) => Promise<JudgeLanguage>;
     };
     problems: {
@@ -617,7 +591,7 @@ export type ApiClient = {
     contests: {
       list: (filter?: AdminContestFilter) => Promise<PageResult<AdminContest>>;
       create: (input: AdminContestInput) => Promise<AdminContest>;
-      update: (id: number, input: AdminContestInput) => Promise<AdminContest>;
+      update: (id: number, input: AdminContestUpdate) => Promise<AdminContest>;
       archive: (id: number) => Promise<void>;
     };
     audit: {

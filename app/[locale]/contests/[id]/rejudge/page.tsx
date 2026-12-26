@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { parsePositiveId } from "@/lib/domain/id";
 import { ContestRejudgeConsole } from "@/features/rejudge/rejudge-console";
 
 type ContestRejudgeRouteProps = {
@@ -7,9 +8,9 @@ type ContestRejudgeRouteProps = {
 
 export default async function ContestRejudgeRoute({ params }: ContestRejudgeRouteProps) {
   const { id } = await params;
-  const contestId = Number(id);
+  const contestId = parsePositiveId(id);
 
-  if (!Number.isInteger(contestId)) {
+  if (contestId === null) {
     notFound();
   }
 

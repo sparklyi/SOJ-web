@@ -14,6 +14,8 @@ const dash = "—";
 
 function failureLine(submission: SubmissionSummary, t: Translator): string | null {
   if (submission.errorMessage) return submission.errorMessage;
+  if (submission.result?.compileOutput) return submission.result.compileOutput;
+  if (submission.status !== "wrong_answer") return null;
   const firstFailedCase = submission.result?.firstFailedCaseIndex;
   if (typeof firstFailedCase === "number") return t("submissions.detail.mismatch", { index: firstFailedCase });
   return null;
@@ -62,7 +64,7 @@ export function SubmissionResultCard({
           {t("submissions.detail.memory")} {memory}
         </span>
       </div>
-      {failure ? <p className="text-sm leading-6 text-soj-muted">{failure}</p> : null}
+      {failure ? <p className="whitespace-pre-wrap break-words text-sm leading-6 text-soj-muted">{failure}</p> : null}
       <div className="flex items-center justify-between gap-3">
         {state.status === "stillRunning" ? (
           <button type="button" onClick={onContinuePolling} className="font-mono text-xs text-soj-accent transition hover:opacity-80">

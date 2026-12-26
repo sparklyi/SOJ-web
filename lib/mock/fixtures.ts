@@ -13,7 +13,7 @@ import type {
   SubmissionSummary,
 } from "@/lib/api/types";
 import { permissionsForRoles } from "@/lib/mock/role-permissions";
-import { buildAcmScoreboardRow, buildContest, buildProblem, buildSubmission, hoursFromNow, minutesFromNow } from "./builders";
+import { buildAcmScoreboardRow, buildContest, buildProblem, buildSubmission, mockTags, hoursFromNow, minutesFromNow } from "./builders";
 
 export const mockUser: CurrentUser = {
   id: 7,
@@ -49,8 +49,7 @@ export const mockAdminUser: CurrentUser = {
 
 export const mockContestManagerUser: CurrentUser = {
   ...mockUser,
-  roles: ["user", "contest_manager"],
-  permissions: permissionsForRoles("user", "contest_manager"),
+  id: 21,
 };
 
 /**
@@ -67,7 +66,7 @@ export const mockProblems: ProblemDetail[] = [
     title: "Shortest Path",
     difficulty: "easy",
     status: "accepted",
-    tags: ["graphs"],
+    tags: mockTags(["graphs"]),
     acceptedCount: 1284,
     submissionCount: 2106,
   }),
@@ -76,7 +75,7 @@ export const mockProblems: ProblemDetail[] = [
     title: "Cache Relay",
     difficulty: "medium",
     status: "attempted",
-    tags: ["dp"],
+    tags: mockTags(["dp"]),
     acceptedCount: 642,
     submissionCount: 1873,
   }),
@@ -84,7 +83,7 @@ export const mockProblems: ProblemDetail[] = [
     id: 3,
     title: "Frozen Matrix",
     difficulty: "hard",
-    tags: ["matrix", "optimization"],
+    tags: mockTags(["matrix", "optimization"]),
     acceptedCount: 87,
     submissionCount: 1902,
   }),
@@ -92,7 +91,7 @@ export const mockProblems: ProblemDetail[] = [
     id: 4,
     title: "Judge Queue",
     difficulty: "medium",
-    tags: ["simulation"],
+    tags: mockTags(["simulation"]),
     acceptedCount: 411,
     submissionCount: 1204,
   }),
@@ -100,7 +99,7 @@ export const mockProblems: ProblemDetail[] = [
     id: 5,
     title: "Rank Delta",
     difficulty: "hard",
-    tags: ["data-structures"],
+    tags: mockTags(["data-structures"]),
     acceptedCount: 156,
     submissionCount: 1488,
   }),
@@ -108,7 +107,7 @@ export const mockProblems: ProblemDetail[] = [
     id: 6,
     title: "Binary Beacon",
     difficulty: "easy",
-    tags: ["bitmask"],
+    tags: mockTags(["bitmask"]),
     acceptedCount: 903,
     submissionCount: 1247,
   }),
@@ -116,7 +115,7 @@ export const mockProblems: ProblemDetail[] = [
     id: 7,
     title: "Memory Gate",
     difficulty: "medium",
-    tags: ["greedy"],
+    tags: mockTags(["greedy"]),
     acceptedCount: 738,
     submissionCount: 2735,
   }),
@@ -124,7 +123,7 @@ export const mockProblems: ProblemDetail[] = [
     id: 8,
     title: "Arena Clock",
     difficulty: "hard",
-    tags: ["math"],
+    tags: mockTags(["math"]),
     acceptedCount: 61,
     submissionCount: 988,
   }),
@@ -141,6 +140,25 @@ export const mockContests: ContestSummary[] = [
     freezeAt: hoursFromNow(-2),
     endsAt: hoursFromNow(1),
   }),
+  buildContest({
+    id: 3,
+    title: "Upcoming Practice",
+    status: "scheduled",
+    registered: false,
+    startsAt: hoursFromNow(2),
+    freezeAt: hoursFromNow(4),
+    endsAt: hoursFromNow(5),
+    problems: [],
+  }),
+  buildContest({
+    id: 4,
+    ownerUserId: 12,
+    title: "Spring Invitational",
+    status: "ended",
+    startsAt: hoursFromNow(-720),
+    freezeAt: hoursFromNow(-717),
+    endsAt: hoursFromNow(-715),
+  }),
 ];
 
 /**
@@ -151,19 +169,16 @@ export const mockContests: ContestSummary[] = [
  *   提交号就是投递顺序，列表按时间倒序排 —— 如果时间不随 id 递增，
  *   读者会看到「#10 比 #1 还早」这种同一张表内自相矛盾的一列；
  *   全表共用同一个时刻更糟，排序会退化成按 id 兜底，呈现一列完全相同的 ":00"。
- * ②耗时与内存只在**真的跑过**的行上出现，而且互不相同——`queued` / `compiling`
+ * ②耗时与内存只在**真的跑过**的行上出现，而且互不相同——`queued` / `frozen`
  *   还没有跑，`compile_error` / `system_error` 根本没跑起来，空着就是空着
  *   （列表渲染成破折号）。给它们编一个数值比留空更假；
- * ③`running` 行给的是「到目前为止的峰值」，这是评测机本来就会报的量。
  */
 export const mockSubmissions: SubmissionSummary[] = [
   buildSubmission({ id: 1, status: "queued", problemId: 8, problemTitle: "Arena Clock", submittedAt: minutesFromNow(-79) }),
-  buildSubmission({ id: 2, status: "compiling", problemId: 3, problemTitle: "Frozen Matrix", submittedAt: minutesFromNow(-66) }),
+  buildSubmission({ id: 2, status: "frozen", problemId: 3, problemTitle: "Frozen Matrix", submittedAt: minutesFromNow(-66) }),
   buildSubmission({
     id: 3,
     status: "running",
-    timeMs: 118,
-    memoryKb: 12288,
     problemId: 5,
     problemTitle: "Rank Delta",
     submittedAt: minutesFromNow(-53),
@@ -191,17 +206,20 @@ export const mockSubmissions: SubmissionSummary[] = [
       firstFailedCaseIndex: 4,
       updatedAt: minutesFromNow(-26),
     },
-    cases: Array.from({ length: 8 }, (_, index) => ({
+    cases: Array.from({ length: 4 }, (_, index) => ({
       caseIndex: index + 1,
-      status: (index < 3 ? "accepted" : index === 3 ? "wrong_answer" : "queued") as "accepted" | "wrong_answer" | "queued",
+      status: index < 3 ? "accepted" : "wrong_answer",
+      timeMs: index === 0 ? 0 : 39,
+      memoryKb: 6400,
     })),
-    contestImpact: { penalty: "+20 min", rankMovement: "Pending" },
   }),
-  buildSubmission({ id: 6, status: "runtime_error", timeMs: 12, memoryKb: 4096, problemId: 3, problemTitle: "Frozen Matrix", submittedAt: minutesFromNow(-18) }),
+  buildSubmission({ id: 6, contestId: 4, contestTitle: "Spring Invitational", status: "runtime_error", timeMs: 12, memoryKb: 4096, problemId: 3, problemTitle: "Frozen Matrix", submittedAt: minutesFromNow(-18) }),
   buildSubmission({ id: 7, status: "compile_error", problemId: 6, problemTitle: "Binary Beacon", submittedAt: minutesFromNow(-11) }),
   buildSubmission({ id: 8, status: "system_error", problemId: 5, problemTitle: "Rank Delta", submittedAt: minutesFromNow(-3) }),
   buildSubmission({
     id: 9,
+    contestId: undefined,
+    contestTitle: undefined,
     status: "time_limit",
     timeMs: 1000,
     memoryKb: 262144,
@@ -223,96 +241,71 @@ export const mockSubmissions: SubmissionSummary[] = [
 export const mockLanguages: JudgeLanguage[] = [
   {
     id: 54,
-    engine: "soj-agent",
-    engineLanguageId: "cpp17",
+    slug: "cpp17",
     name: "C++17",
-    version: "17",
-    compileCommand: "g++ -std=c++17 -O2 -pipe -o {{binary}} {{source}}",
-    runCommand: "{{binary}}",
-    defaultTimeLimitMs: 1000,
-    defaultMemoryLimitKb: 262144,
+    timeLimitMs: 1000,
+    memoryLimitKb: 262144,
     enabled: true,
   },
   {
     id: 60,
-    engine: "soj-agent",
-    engineLanguageId: "go",
+    slug: "go",
     name: "Go",
-    version: "1.24",
-    compileCommand: "go build -o {{binary}} {{source}}",
-    runCommand: "{{binary}}",
-    defaultTimeLimitMs: 1000,
-    defaultMemoryLimitKb: 262144,
+    timeLimitMs: 1000,
+    memoryLimitKb: 262144,
     enabled: true,
   },
   {
     id: 50,
-    engine: "soj-agent",
-    engineLanguageId: "c",
+    slug: "c",
     name: "C",
-    version: "C17",
-    compileCommand: "gcc -std=c17 -O2 -pipe -o {{binary}} {{source}}",
-    runCommand: "{{binary}}",
-    defaultTimeLimitMs: 1000,
-    defaultMemoryLimitKb: 262144,
+    timeLimitMs: 1000,
+    memoryLimitKb: 262144,
     enabled: true,
   },
   {
     id: 62,
-    engine: "soj-agent",
-    engineLanguageId: "java",
+    slug: "java",
     name: "Java",
-    version: "21",
-    compileCommand: "javac -encoding UTF-8 -d . {{source}}",
-    runCommand: "java -XX:+UseSerialGC -Xss64m -cp . Main",
-    defaultTimeLimitMs: 3000,
-    defaultMemoryLimitKb: 524288,
+    timeLimitMs: 3000,
+    memoryLimitKb: 524288,
     enabled: true,
   },
   {
     id: 63,
-    engine: "soj-agent",
-    engineLanguageId: "nodejs",
+    slug: "nodejs",
     name: "JavaScript (Node.js)",
-    version: "22",
-    compileCommand: "node --check {{source}}",
-    runCommand: "node {{source}}",
-    defaultTimeLimitMs: 2000,
-    defaultMemoryLimitKb: 262144,
+    timeLimitMs: 2000,
+    memoryLimitKb: 262144,
     enabled: true,
   },
   {
     id: 71,
-    engine: "soj-agent",
-    engineLanguageId: "python3",
+    slug: "python3",
     name: "Python 3",
-    version: "3.12",
-    compileCommand: "python3 -m py_compile {{source}}",
-    runCommand: "python3 {{source}}",
-    defaultTimeLimitMs: 2000,
-    defaultMemoryLimitKb: 262144,
+    timeLimitMs: 2000,
+    memoryLimitKb: 262144,
     enabled: true,
   },
   {
     id: 73,
-    engine: "soj-agent",
-    engineLanguageId: "rust",
+    slug: "rust",
     name: "Rust",
-    version: "1.83",
-    compileCommand: "rustc --edition 2021 -O -o {{binary}} {{source}}",
-    runCommand: "{{binary}}",
-    defaultTimeLimitMs: 2000,
-    defaultMemoryLimitKb: 524288,
+    timeLimitMs: 2000,
+    memoryLimitKb: 524288,
     enabled: true,
   },
 ];
 
-export const mockProblemsAwaitingReview = ["Cache Relay", "Frozen Matrix"];
+export const mockProblemsAwaitingReview = [
+  buildProblem({ id: 9, title: "Weighted Paths" }),
+  buildProblem({ id: 10, title: "Network Flow" }),
+];
 
 export const mockReviewEvents: ProblemReviewEvent[] = [
   {
     id: 2,
-    problemId: 2,
+    problemId: 9,
     actorUserId: 7,
     fromStatus: "changes_requested",
     toStatus: "in_review",
@@ -322,7 +315,7 @@ export const mockReviewEvents: ProblemReviewEvent[] = [
   },
   {
     id: 1,
-    problemId: 2,
+    problemId: 9,
     actorUserId: 21,
     fromStatus: "in_review",
     toStatus: "changes_requested",
@@ -333,6 +326,7 @@ export const mockReviewEvents: ProblemReviewEvent[] = [
 ];
 
 export const mockContestRoleAssignments: ContestRoleAssignment[] = [
+  { id: 4, contestId: 4, userId: 33, username: "ravi-menon", role: "contest_judge", grantedBy: 7, grantedAt: "2026-06-02T09:15:00Z" },
   { id: 1, contestId: 1, userId: 21, username: "noa-weiss", role: "contest_manager", grantedBy: 7, grantedAt: "2026-07-07T09:10:00Z" },
   { id: 2, contestId: 1, userId: 33, username: "ravi-menon", role: "contest_judge", grantedBy: 7, grantedAt: "2026-07-07T09:12:00Z" },
   { id: 3, contestId: 1, userId: 12, username: "aya-sato", role: "contest_staff", grantedBy: 7, grantedAt: "2026-07-07T09:15:00Z" },
@@ -345,55 +339,20 @@ export const mockAdminUsers: AdminUser[] = [
   { id: 33, email: "ravi.menon@soj.dev", handle: "ravi-menon", bio: "", status: "disabled", roles: ["user", "admin"], createdAt: "2026-06-04T09:00:00Z", updatedAt: "2026-07-01T09:00:00Z" },
 ];
 
-/**
- * 后台竞赛夹具保留发布状态：选手端的 ContestSummary 会把 draft 折算成
- * ended、archived 折算成 unsealed，后台编辑与归档需要看到真实状态。
- */
-export const mockAdminContests: AdminContest[] = [
-  {
-    id: 1,
-    ownerUserId: 21,
-    title: "Sundial Weekly Contest",
-    status: "running",
-    visibility: "public",
-    startsAt: hoursFromNow(-2),
-    endsAt: hoursFromNow(3),
-    freezeAt: hoursFromNow(1),
-    problems: [
-      { problemId: 1, alias: "A", title: "Shortest Path" },
-      { problemId: 2, alias: "B", title: "Cache Relay" },
-      { problemId: 3, alias: "C", title: "Frozen Matrix" },
-    ],
-    createdAt: hoursFromNow(-72),
-    updatedAt: hoursFromNow(-2),
-  },
-  {
-    id: 2,
-    ownerUserId: 7,
-    title: "OI Calibration Round",
-    status: "draft",
-    visibility: "private",
-    startsAt: hoursFromNow(24),
-    endsAt: hoursFromNow(29),
-    freezeAt: hoursFromNow(27),
-    problems: [{ problemId: 4, alias: "A", title: "Judge Queue" }],
-    createdAt: hoursFromNow(-20),
-    updatedAt: hoursFromNow(-20),
-  },
-  {
-    id: 3,
-    ownerUserId: 12,
-    title: "Spring Invitational",
-    status: "archived",
-    visibility: "public",
-    startsAt: hoursFromNow(-720),
-    endsAt: hoursFromNow(-715),
-    freezeAt: hoursFromNow(-717),
-    problems: [],
-    createdAt: hoursFromNow(-800),
-    updatedAt: hoursFromNow(-700),
-  },
-];
+// One set of contests for admin writes, role lookups and participant reads.
+export const mockAdminContests: AdminContest[] = mockContests.map((contest) => ({
+  id: contest.id,
+  ownerUserId: contest.ownerUserId,
+  title: contest.title,
+  status: contest.status === "scheduled" ? "published" : contest.status === "frozen" ? "running" : contest.status,
+  visibility: contest.visibility,
+  startsAt: contest.startsAt,
+  endsAt: contest.endsAt,
+  freezeAt: contest.freezeAt,
+  problems: contest.problems,
+  createdAt: hoursFromNow(-800),
+  updatedAt: hoursFromNow(-1),
+}));
 
 export const mockAuditEvents: AuditEvent[] = [
   {
@@ -402,12 +361,12 @@ export const mockAuditEvents: AuditEvent[] = [
     actorUsername: "lin-chen",
     action: "role.permissions.updated",
     objectType: "role",
-    objectId: null,
+    objectId: 2,
     reason: "the author role no longer needs to edit published problems",
     metadata: {
       role: "author",
-      before: JSON.stringify(["problem.create", "problem.edit_own", "problem.submit_review"]),
-      after: JSON.stringify(["problem.create", "problem.submit_review"]),
+      added: [],
+      removed: ["problem.edit_own"],
     },
     createdAt: "2026-07-08T09:30:00Z",
   },
@@ -447,44 +406,43 @@ export const mockAuditEvents: AuditEvent[] = [
 export const mockRejudgeBatches: RejudgeBatch[] = [
   {
     id: 2,
-    contestId: 1,
-    requestedBy: 7,
+    contestId: 4,
+    requestedByUserId: 7,
     status: "running",
-    reason: "Recompute after the freeze unseal fix.",
-    totalCount: 40,
-    completedCount: 17,
+    requestReason: "Recompute after the freeze unseal fix.",
+    totalCount: 5,
+    completedCount: 2,
     failedCount: 1,
     canceledCount: 0,
-    startedAt: "2026-07-07T10:00:00Z",
-    createdAt: "2026-07-07T09:58:00Z",
-    updatedAt: "2026-07-07T10:02:00Z",
+    requestedAt: "2026-07-07T09:58:00Z",
   },
   {
     id: 1,
     problemId: 2,
-    requestedBy: 7,
+    requestedByUserId: 7,
     status: "completed",
-    reason: "Checker fix for the empty-input case.",
+    requestReason: "Checker fix for the empty-input case.",
     totalCount: 12,
     completedCount: 12,
     failedCount: 0,
     canceledCount: 0,
-    startedAt: "2026-07-07T09:00:00Z",
     finishedAt: "2026-07-07T09:04:00Z",
-    createdAt: "2026-07-07T08:59:00Z",
-    updatedAt: "2026-07-07T09:04:00Z",
+    requestedAt: "2026-07-07T08:59:00Z",
   },
 ];
 
 export const mockRejudgeBatchItems: RejudgeBatchItem[] = [
-  { id: 1, batchId: 2, submissionId: 4, taskId: 2001, attemptId: 901, status: "completed", startedAt: "2026-07-07T10:00:10Z", finishedAt: "2026-07-07T10:00:14Z" },
-  { id: 2, batchId: 2, submissionId: 5, taskId: 2002, attemptId: 902, status: "completed", startedAt: "2026-07-07T10:00:14Z", finishedAt: "2026-07-07T10:00:19Z" },
-  // 失败原因是上游评测机回报的**系统消息**，按原样显示、不进 i18n；
-  // 但它必须是给人看的句子，不是从日志里抠出来的一截小写内部描述。
-  { id: 3, batchId: 2, submissionId: 6, taskId: 2003, status: "failed", errorMessage: "Judge worker disconnected before the attempt started.", startedAt: "2026-07-07T10:00:19Z", finishedAt: "2026-07-07T10:00:21Z" },
-  { id: 4, batchId: 2, submissionId: 7, taskId: 2004, status: "running", startedAt: "2026-07-07T10:00:21Z" },
-  { id: 5, batchId: 2, submissionId: 8, taskId: 2005, status: "queued" },
-];
+  { attemptId: 901, batchId: 2, submissionId: 4, status: "completed", dispatchedAt: "2026-07-07T10:00:10Z", finishedAt: "2026-07-07T10:00:14Z" },
+  { attemptId: 902, batchId: 2, submissionId: 5, status: "completed", dispatchedAt: "2026-07-07T10:00:14Z", finishedAt: "2026-07-07T10:00:19Z" },
+  { attemptId: 903, batchId: 2, submissionId: 6, status: "failed", dispatchedAt: "2026-07-07T10:00:19Z", finishedAt: "2026-07-07T10:00:21Z" },
+  { attemptId: 904, batchId: 2, submissionId: 7, status: "running", dispatchedAt: "2026-07-07T10:00:21Z" },
+  { attemptId: 905, batchId: 2, submissionId: 8, status: "queued" },
+].map((item) => ({
+  ...item,
+  status: item.status as RejudgeBatchItem["status"],
+  createdAt: mockRejudgeBatches[0].requestedAt,
+  updatedAt: item.finishedAt ?? item.dispatchedAt ?? mockRejudgeBatches[0].requestedAt,
+}));
 
 /**
  * 排行榜。
@@ -502,9 +460,9 @@ export const mockAcmScoreboardRows = [
     penalty: 214,
     movement: 2,
     problems: [
-      { problemId: 1, alias: "A", status: "accepted", attempts: 1, penalty: 42 },
-      { problemId: 2, alias: "B", status: "accepted", attempts: 1, penalty: 58 },
-      { problemId: 3, alias: "C", status: "accepted", attempts: 2, penalty: 94 },
+      { problemId: 1, label: "A", status: "accepted", attempts: 1, penalty: 42 },
+      { problemId: 2, label: "B", status: "accepted", attempts: 1, penalty: 58 },
+      { problemId: 3, label: "C", status: "accepted", attempts: 2, penalty: 94 },
     ],
   }),
   buildAcmScoreboardRow({
@@ -514,9 +472,9 @@ export const mockAcmScoreboardRows = [
     penalty: 176,
     movement: -1,
     problems: [
-      { problemId: 1, alias: "A", status: "accepted", attempts: 2, penalty: 67 },
-      { problemId: 2, alias: "B", status: "wrong_answer", attempts: 3 },
-      { problemId: 3, alias: "C", status: "accepted", attempts: 1, penalty: 89 },
+      { problemId: 1, label: "A", status: "accepted", attempts: 2, penalty: 67 },
+      { problemId: 2, label: "B", status: "attempted", attempts: 3 },
+      { problemId: 3, label: "C", status: "accepted", attempts: 1, penalty: 89 },
     ],
   }),
   buildAcmScoreboardRow({
@@ -526,9 +484,9 @@ export const mockAcmScoreboardRows = [
     penalty: 55,
     movement: 0,
     problems: [
-      { problemId: 1, alias: "A", status: "accepted", attempts: 1, penalty: 55 },
-      { problemId: 2, alias: "B", status: "pending", attempts: 1 },
-      { problemId: 3, alias: "C", status: "none" },
+      { problemId: 1, label: "A", status: "accepted", attempts: 1, penalty: 55 },
+      { problemId: 2, label: "B", status: "frozen", attempts: 1 },
+      { problemId: 3, label: "C", status: "none" },
     ],
   }),
 ];

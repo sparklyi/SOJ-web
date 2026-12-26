@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useState } from "react";
-import { PermissionGate, roleMessageKey } from "@/components/auth/permission-gate";
+import { PermissionGate, roleLabel } from "@/components/auth/permission-gate";
 import { PageShell } from "@/components/layout/page-shell";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { StatusPill } from "@/components/soj/status-pill";
@@ -9,23 +9,23 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { createBrowserApiClient } from "@/lib/api/client";
-import type { ContestRoleAssignment } from "@/lib/api/types";
-import { useContestRoleAccess } from "@/lib/auth/contest-access";
-import { contestRoles, type ContestRole } from "@/lib/auth/permissions";
+import type { ContestRoleAssignment, ContestRoleList } from "@/lib/api/types";
+import { useContestAccess } from "@/lib/auth/contest-access";
+import { parsePositiveId } from "@/lib/domain/id";
 import { grantContestRole, listContestRoles, revokeContestRole } from "./api";
 
 type ListState =
   | { status: "loading" }
   | { status: "error"; message: string }
-  | { status: "ready"; assignments: ContestRoleAssignment[] };
+  | ({ status: "ready" } & ContestRoleList);
 
 export function ContestRoleManager({ contestId }: { contestId: number }) {
   const { t } = useI18n();
-  const access = useContestRoleAccess(contestId);
+  const access = useContestAccess(contestId);
 
   return (
     <PageShell title={`${t("roles.contestTitle")} · #${contestId}`} description={t("roles.contestDescription")}>
-      <PermissionGate anyOf={["contest.manage_all"]} override={access.state}>
+      <PermissionGate anyOf={["contest.manage_all"]} override={access.manage}>
         <ContestRoleBoard contestId={contestId} />
       </PermissionGate>
     </PageShell>
@@ -36,15 +36,17 @@ function ContestRoleBoard({ contestId }: { contestId: number }) {
   const { t } = useI18n();
   const [state, setState] = useState<ListState>({ status: "loading" });
   const [userId, setUserId] = useState("");
-  const [role, setRole] = useState<ContestRole>("contest_staff");
+  const [selectedRole, setRole] = useState("");
+  const choices = state.status === "ready" ? state.availableRoles : [];
+  const role = choices.find((item) => item.code === selectedRole)?.code ?? choices[0]?.code ?? "";
   const [reason, setReason] = useState("");
   const [pending, setPending] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ tone: "success" | "danger"; message: string } | null>(null);
 
   const loadAssignments = useCallback(async () => {
     try {
-      const assignments = await listContestRoles(contestId, createBrowserApiClient());
-      setState({ status: "ready", assignments });
+      const result = await listContestRoles(contestId, createBrowserApiClient());
+      setState({ status: "ready", ...result });
     } catch (cause) {
       setState({ status: "error", message: cause instanceof Error ? cause.message : t("roles.failed") });
     }
@@ -55,8 +57,8 @@ function ContestRoleBoard({ contestId }: { contestId: number }) {
 
     async function start() {
       try {
-        const assignments = await listContestRoles(contestId, createBrowserApiClient());
-        if (active) setState({ status: "ready", assignments });
+        const result = await listContestRoles(contestId, createBrowserApiClient());
+        if (active) setState({ status: "ready", ...result });
       } catch (cause) {
         if (active) setState({ status: "error", message: cause instanceof Error ? cause.message : t("roles.failed") });
       }
@@ -71,8 +73,9 @@ function ContestRoleBoard({ contestId }: { contestId: number }) {
 
   async function handleGrant(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const parsed = Number.parseInt(userId, 10);
-    if (!Number.isFinite(parsed) || parsed <= 0) {
+    if (!role) return;
+    const parsed = parsePositiveId(userId);
+    if (parsed === null) {
       setFeedback({ tone: "danger", message: t("roles.needUser") });
       return;
     }
@@ -133,14 +136,14 @@ function ContestRoleBoard({ contestId }: { contestId: number }) {
             <span>{t("roles.role")}</span>
             {/* 原生 <select> 的选项面板归系统渲染，深色页面上会弹出一块白底。
                 全站下拉一律走共享 Select。 */}
-            <Select value={role} onValueChange={(value) => setRole(value as ContestRole)}>
+            <Select value={role} onValueChange={setRole} disabled={!role}>
               <SelectTrigger className="w-full" aria-label={t("roles.role")}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {contestRoles.map((item) => (
-                  <SelectItem key={item} value={item}>
-                    {t(roleMessageKey(item))}
+                {choices.map((item) => (
+                  <SelectItem key={item.code} value={item.code}>
+                    {roleLabel(t, item.code, item.displayName)}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -154,7 +157,7 @@ function ContestRoleBoard({ contestId }: { contestId: number }) {
           />
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          <Button type="submit" loading={pending?.startsWith("grant-") ?? false}>
+          <Button type="submit" disabled={!role} loading={pending?.startsWith("grant-") ?? false}>
             {t("roles.grant")}
           </Button>
           {feedback ? (
@@ -192,7 +195,7 @@ function ContestRoleBoard({ contestId }: { contestId: number }) {
                       {assignment.username ? <span className="ml-2 text-soj-muted">{assignment.username}</span> : null}
                     </td>
                     <td className="border-b border-soj-line/40 py-2 pr-4">
-                      <StatusPill tone="accent">{t(roleMessageKey(assignment.role))}</StatusPill>
+                      <StatusPill tone="accent">{roleLabel(t, assignment.role, choices.find((item) => item.code === assignment.role)?.displayName)}</StatusPill>
                     </td>
                     <td className="border-b border-soj-line/40 py-2 pr-4 font-mono text-xs text-soj-muted">
                       {formatTimestamp(assignment.grantedAt)}

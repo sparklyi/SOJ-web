@@ -40,6 +40,10 @@ const actions: AuditAction[] = [
   "user.disabled",
   "user.enabled",
   "user.deleted",
+  "user.updated",
+  "user.restored",
+  "contest.role.granted",
+  "contest.role.revoked",
   "language.enabled",
   "language.disabled",
   "problem.archived",
@@ -239,17 +243,10 @@ function actionKey(action: AuditAction): MessageKey {
 function objectLabel(event: AuditEvent, t: Translator): string {
   const type = t(objectTypeKey(event.objectType));
   const role = typeof event.metadata?.role === "string" ? event.metadata.role : undefined;
-  if (event.objectType === "role") {
-    return role ? `${type} · ${role}` : type;
-  }
-  const id = event.objectId != null ? `#${event.objectId}` : "";
+  const id = `#${event.objectId}`;
   return role ? `${type} ${id} · ${role}` : `${type} ${id}`;
 }
 
-/**
- * `role.permissions.updated` carries the full before/after sets in metadata as
- * JSON-encoded string arrays; the row renders the added and removed entries.
- */
 function PermissionDiff({ event, t }: { event: AuditEvent; t: Translator }) {
   if (event.action !== "role.permissions.updated") return null;
   const { added, removed } = permissionDiff(event);
@@ -272,22 +269,13 @@ function PermissionDiff({ event, t }: { event: AuditEvent; t: Translator }) {
 }
 
 function parseStringArray(value: unknown): string[] {
-  if (typeof value !== "string" || value.length === 0) return [];
-  try {
-    const parsed: unknown = JSON.parse(value);
-    return Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === "string") : [];
-  } catch {
-    return [];
-  }
+  return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
 }
 
-/** The backend writes the change as JSON-encoded `before`/`after` string arrays. */
 function permissionDiff(event: AuditEvent): { added: string[]; removed: string[] } {
-  const before = parseStringArray(event.metadata?.before);
-  const after = parseStringArray(event.metadata?.after);
   return {
-    added: after.filter((permission) => !before.includes(permission)),
-    removed: before.filter((permission) => !after.includes(permission)),
+    added: parseStringArray(event.metadata?.added),
+    removed: parseStringArray(event.metadata?.removed),
   };
 }
 

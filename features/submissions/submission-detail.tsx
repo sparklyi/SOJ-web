@@ -1,7 +1,9 @@
 "use client";
 
-import { Fragment, useEffect, useState } from "react";
+import { Fragment } from "react";
+import { useAuthedData } from "@/components/auth/use-authed-data";
 import { useI18n } from "@/components/providers/i18n-provider";
+import { verdictLabel } from "@/lib/domain/submission";
 import { MetricFeed, type MetricFeedItem } from "@/components/soj/metric-feed";
 import { TestPointMatrix } from "@/components/soj/test-point-matrix";
 import { TypeExit } from "@/components/soj/type-exit";
@@ -9,7 +11,6 @@ import { VerdictHeadline, verdictSurfaceClass } from "@/components/soj/verdict-b
 import { Panel } from "@/components/ui/panel";
 import { Stat, StatDivider, StatGroup } from "@/components/ui/stat";
 import { createBrowserApiClient } from "@/lib/api/client";
-import { ApiError } from "@/lib/api/errors";
 import type { JudgeStatus, SubmissionSummary } from "@/lib/api/types";
 import type { MessageKey } from "@/lib/i18n/messages";
 import type { Translator } from "@/lib/i18n/translate";
@@ -34,7 +35,7 @@ function formatSubmittedAt(value: string, locale: string) {
 }
 
 /**
- * 还没有跑过的提交（排队 / 编译中 / 编译失败 / 系统错误），耗时与内存是
+ * 还没有跑过的提交（排队 / 编译失败 / 系统错误），耗时与内存是
  * **不存在**，不是「等待中」。空值就是破折号。换算走 `lib/ui/number` 的唯一实现。
  */
 const dash = "—";
@@ -54,52 +55,42 @@ function statusPoints(submission: SubmissionSummary) {
   }));
 }
 
-/**
- * 失败原因。编译错误与运行时错误的口径来自诊断信息（仅管理员可见），
- * 其余情况回落到首个失败测试点或通用反馈词条。返回 null 表示「没有额外可说的」，
- * 调用方据此决定要不要渲染这一行，而不是渲染一个「正常」的占位。
- */
 function failureDetail(submission: SubmissionSummary, t: Translator): string | null {
-  if (submission.status === "compile_error") {
-    return submission.adminDiagnostics?.compileOutputSummary ?? submission.errorMessage ?? t("submissions.feedback.compileError");
-  }
-  if (submission.status === "runtime_error") {
-    return submission.adminDiagnostics?.stderrSummary ?? submission.errorMessage ?? t("submissions.feedback.runtimeError");
-  }
-  if (submission.status === "system_error") {
-    return submission.adminDiagnostics?.errorMessage ?? submission.errorMessage ?? t("submissions.feedback.systemError");
-  }
   if (submission.errorMessage) return submission.errorMessage;
-  const firstFailedCase = submission.result?.firstFailedCaseIndex;
-  if (typeof firstFailedCase === "number") return t("submissions.detail.mismatch", { index: firstFailedCase });
-
+  if (submission.status === "wrong_answer" && submission.result?.firstFailedCaseIndex !== undefined) {
+    return t("submissions.detail.mismatch", { index: submission.result.firstFailedCaseIndex });
+  }
   const lines: Record<JudgeStatus, MessageKey | undefined> = {
     queued: "submissions.feedback.queued",
-    compiling: "submissions.feedback.compiling",
+    frozen: "submissions.feedback.frozen",
     running: "submissions.feedback.running",
     accepted: "submissions.feedback.accepted",
     wrong_answer: "submissions.feedback.wrongAnswer",
-    runtime_error: undefined,
-    compile_error: undefined,
+    runtime_error: "submissions.feedback.runtimeError",
+    compile_error: "submissions.feedback.compileError",
     time_limit: "submissions.feedback.timeLimit",
     memory_limit: "submissions.feedback.memoryLimit",
     output_limit: "submissions.feedback.outputLimit",
     canceled: "submissions.feedback.canceled",
-    system_error: undefined,
+    system_error: "submissions.feedback.systemError",
   };
   const key = lines[submission.status];
   return key ? t(key) : null;
 }
 
 function diagnosticItems(submission: SubmissionSummary, t: Translator, locale: string): MetricFeedItem[] {
-  const diagnostics = submission.adminDiagnostics;
-  return [
-    { id: "time", label: t("submissions.detail.time"), value: timeValue(submission.timeMs, locale), tone: "neutral" },
-    { id: "memory", label: t("submissions.detail.memory"), value: memoryValue(submission.memoryKb, locale), tone: "neutral" },
-    { id: "compile", label: t("submissions.detail.compile"), value: diagnostics?.compileOutputSummary ?? t("submissions.value.ready"), tone: diagnostics?.compileOutputSummary ? "warning" : "neutral" },
-    { id: "runtime", label: t("submissions.detail.runtime"), value: diagnostics?.stderrSummary ?? t("submissions.value.nominal"), tone: diagnostics?.stderrSummary ? "danger" : "neutral" },
-    { id: "system", label: t("submissions.detail.system"), value: diagnostics?.errorMessage ?? t("submissions.value.nominal"), tone: diagnostics?.errorMessage ? "danger" : "neutral" },
+  const attempt = submission.adminDiagnostics;
+  if (!attempt) return [];
+  const items: MetricFeedItem[] = [
+    { id: "attempt", label: t("rejudge.attempt"), value: `#${attempt.attemptId}` },
+    { id: "status", label: t("home.status"), value: verdictLabel(attempt.status) },
   ];
+  if (attempt.languageRuntime) items.push({ id: "runtime", label: t("submissions.detail.runtime"), value: attempt.languageRuntime });
+  if (attempt.traceId) items.push({ id: "trace", label: t("submissions.detail.trace"), value: attempt.traceId });
+  if (attempt.dispatchedAt) items.push({ id: "dispatched", label: t("submissions.detail.dispatched"), value: formatSubmittedAt(attempt.dispatchedAt, locale) });
+  if (attempt.finishedAt) items.push({ id: "finished", label: t("submissions.detail.finished"), value: formatSubmittedAt(attempt.finishedAt, locale) });
+  if (attempt.errorMessage) items.push({ id: "system", label: t("submissions.detail.system"), value: attempt.errorMessage, tone: "danger" });
+  return items;
 }
 
 /**
@@ -163,10 +154,21 @@ export function SubmissionDetail({ submission }: SubmissionDetailProps) {
               <strong>{submission.contestId ? t("submissions.page.contest") : t("submissions.page.practice")}</strong>
             </div>
           </div>
+          {submission.result && (
+            <p className="text-sm text-soj-muted">
+              {t("submissions.detail.effective")} · #{submission.result.attemptId} · {verdictLabel(submission.result.status)}
+            </p>
+          )}
           {failure ? <p className="border-t border-soj-line/60 pt-4 text-sm leading-6 text-soj-muted">{failure}</p> : null}
         </aside>
       </section>
 
+      {submission.result?.compileOutput && (
+        <Panel className="grid min-w-0 gap-3 p-5">
+          <h2 className="text-xl font-semibold">{t("submissions.detail.compile")}</h2>
+          <pre className="overflow-auto text-sm">{submission.result.compileOutput}</pre>
+        </Panel>
+      )}
       <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <Panel aria-label={t("submissions.detail.testPointMatrix")} className="grid content-start grid-cols-[minmax(0,1fr)] gap-4 p-5">
           <h2 className="text-xl font-semibold">{t("submissions.detail.testPointMatrix")}</h2>
@@ -176,7 +178,10 @@ export function SubmissionDetail({ submission }: SubmissionDetailProps) {
         {submission.adminDiagnostics ? (
           <Panel aria-label={t("submissions.detail.diagnostics")} className="grid content-start grid-cols-[minmax(0,1fr)] gap-4 p-5">
             <h2 className="text-xl font-semibold">{t("submissions.detail.diagnostics")}</h2>
-            <MetricFeed items={diagnosticItems(submission, t, locale)} />
+            <MetricFeed items={diagnosticItems(submission, t, locale)} className="break-words" />
+            {submission.adminDiagnostics.compileOutput && submission.adminDiagnostics.attemptId !== submission.result?.attemptId && (
+              <pre className="overflow-auto text-sm">{submission.adminDiagnostics.compileOutput}</pre>
+            )}
           </Panel>
         ) : null}
       </div>
@@ -188,44 +193,22 @@ export function SubmissionDetail({ submission }: SubmissionDetailProps) {
   );
 }
 
-type SourceState = "loading" | "ready" | "unavailable";
-
-function SubmissionSourcePanel({ submissionId }: { submissionId: number }) {
+export function SubmissionSourcePanel({ submissionId }: { submissionId: number }) {
   const { t } = useI18n();
-  const [state, setState] = useState<SourceState>("loading");
-  const [sourceCode, setSourceCode] = useState("");
-
-  useEffect(() => {
-    let active = true;
-    createBrowserApiClient()
-      .submissions.source(submissionId)
-      .then((result) => {
-        if (!active) return;
-        setSourceCode(result.sourceCode);
-        setState("ready");
-      })
-      .catch((error: unknown) => {
-        if (!active) return;
-        // 403/401 是「没有权限」，不是故障：渲染成同一句可读的提示，而不是报错。
-        if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
-          setState("unavailable");
-          return;
-        }
-        setState("unavailable");
-      });
-    return () => {
-      active = false;
-    };
-  }, [submissionId]);
+  const state = useAuthedData(() => createBrowserApiClient().submissions.source(submissionId));
 
   return (
     <Panel aria-label={t("submissions.detail.source")} className="grid content-start grid-cols-[minmax(0,1fr)] gap-4 p-5">
       <h2 className="text-xl font-semibold">{t("submissions.detail.source")}</h2>
-      {state === "loading" ? <p className="text-sm leading-6 text-soj-muted">{t("submissions.detail.sourceLoading")}</p> : null}
-      {state === "unavailable" ? <p className="text-sm leading-6 text-soj-muted">{t("submissions.detail.sourceUnavailable")}</p> : null}
-      {state === "ready" ? (
+      {state.status === "loading" ? <p className="text-sm leading-6 text-soj-muted">{t("submissions.detail.sourceLoading")}</p> : null}
+      {state.status === "notFound" || state.status === "error" ? (
+        <p className="text-sm leading-6 text-soj-muted">
+          {state.status === "error" ? state.message : t("submissions.detail.sourceUnavailable")}
+        </p>
+      ) : null}
+      {state.status === "ready" ? (
         <pre className="overflow-x-auto rounded-soj-md border border-soj-line bg-soj-bg/45 p-4 font-mono text-xs leading-6 text-soj-text">
-          <code>{sourceCode}</code>
+          <code>{state.data.sourceCode}</code>
         </pre>
       ) : null}
     </Panel>

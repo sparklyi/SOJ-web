@@ -8,7 +8,7 @@ type VerdictTone = "neutral" | "accent" | "success" | "warning" | "danger" | "in
 
 const tones: Record<JudgeStatus, VerdictTone> = {
   queued: "neutral",
-  compiling: "info",
+  frozen: "info",
   running: "accent",
   accepted: "success",
   wrong_answer: "danger",

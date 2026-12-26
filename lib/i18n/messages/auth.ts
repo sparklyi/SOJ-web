@@ -1,6 +1,10 @@
 import type { MessageCatalog } from "../types";
 
 export const authMessages = {
+  "auth.expired.title": { en: "Your login has expired", "zh-CN": "登录已过期" },
+  "auth.expired.resume": { en: "Sign in with the same account to continue editing here. Retry any interrupted action after signing in.", "zh-CN": "请用原账号重新登录，在当前页继续编辑。登录后请重试刚才中断的操作。" },
+  "auth.expired.wrongAccount": { en: "Use the original account to resume this page.", "zh-CN": "请使用原账号恢复此页面。" },
+  "auth.expired.leave": { en: "Discard edits and sign out", "zh-CN": "放弃编辑并退出" },
   "auth.login.eyebrow": { en: "Account access", "zh-CN": "账户访问" },
   "auth.login.title": { en: "Login", "zh-CN": "登录" },
   "auth.login.description": {
@@ -49,6 +53,7 @@ export const authMessages = {
   },
   "auth.validation.usernameRequired": { en: "Username is required.", "zh-CN": "请输入用户名。" },
   "auth.validation.passwordRequired": { en: "Password is required.", "zh-CN": "请输入密码。" },
+  "auth.validation.passwordMax": { en: "Use at most 72 bytes for your password.", "zh-CN": "密码的 UTF-8 长度不能超过 72 字节。" },
   "auth.validation.passwordMin": {
     en: "Password must be at least 8 characters.",
     "zh-CN": "密码至少需要 8 个字符。",

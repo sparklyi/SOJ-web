@@ -48,10 +48,10 @@ export function ProblemRow({ problem, t, locale }: { problem: ProblemSummary; t:
             <span className="flex flex-wrap gap-1.5">
               {problem.tags.map((tag) => (
                 <span
-                  key={tag}
+                  key={tag.id}
                   className="rounded-soj-sm border border-soj-line px-1.5 py-0.5 font-mono text-xs text-soj-muted"
                 >
-                  {tag}
+                  {tag.name}
                 </span>
               ))}
             </span>

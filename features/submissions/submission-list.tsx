@@ -5,6 +5,7 @@ import { LocalizedLink } from "@/components/i18n/localized-link";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { Table, TableCell, TableHead, TableHeaderCell, TableRow } from "@/components/ui/table";
 import { Panel } from "@/components/ui/panel";
+import { verdictLabel } from "@/lib/domain/submission";
 import { VerdictBadge } from "@/components/soj/verdict-badge";
 import { formatDuration, formatMemory } from "@/lib/ui/number";
 import type { listSubmissions } from "./api";
@@ -28,7 +29,7 @@ function formatSubmittedAt(value: string, locale: string) {
  *
  * 两件事：①走 `lib/ui/number` 的唯一实现，别在这里手写 `${value} ms`
  * ——否则同一份数字会在题库页写成「1.0 s」、在这里写成「1000 ms」；
- * ②还没跑完（排队中 / 编译中）或根本没跑起来（编译失败 / 系统错误）的提交
+ * ②还没跑完（排队中 / 运行中）或根本没跑起来（编译失败 / 系统错误）的提交
  * **没有**这两个数值，原先回落到「等待中」，于是整列连成一串同一个词。
  * 没有数值就是破折号。
  */
@@ -45,17 +46,7 @@ function contestLabel(submission: SubmissionListProps["submissions"][number], t:
   return submission.contestTitle ?? `Contest #${submission.contestId}`;
 }
 
-/**
- * 提交记录表。
- *
- * 「比赛」与「分数」原先各占一列，八列铺开必须横向滚动，
- * 而这两项对绝大多数行是空的或常量——练习提交没有比赛，待判的提交没有分数。
- * 空列比空行更刺眼：它让表格看起来像没填完。
- *
- * 现在把它们折进题名格，作为题名下方的第二行元信息（`P5 · Sundial Weekly Contest · 得分 35`），
- * 有才显示。列数从八降到六，1280 宽度下一屏放得下，
- * 而排查问题真正需要的耗时、内存、提交时间全部保留。
- */
+/** Group the problem and contest identifiers together to keep the verdict and resources visible. */
 export function SubmissionList({ submissions }: SubmissionListProps) {
   const { locale, t } = useI18n();
 
@@ -103,6 +94,9 @@ export function SubmissionList({ submissions }: SubmissionListProps) {
                   </TableCell>
                   <TableCell>
                     <VerdictBadge status={submission.status} />
+                    {submission.result && submission.result.status !== submission.status && (
+                      <p className="mt-1 text-xs text-soj-muted">{t("submissions.detail.effective")} · {verdictLabel(submission.result.status)}</p>
+                    )}
                   </TableCell>
                   <TableCell>
                     <div className="grid gap-1">

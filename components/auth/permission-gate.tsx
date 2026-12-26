@@ -5,7 +5,8 @@ import { AuthWall } from "@/components/auth/auth-wall";
 import { useAuth } from "@/components/providers/auth-provider";
 import { useI18n } from "@/components/providers/i18n-provider";
 import type { Permission } from "@/lib/auth/permissions";
-import type { MessageKey } from "@/lib/i18n/messages";
+import type { Translator } from "@/lib/i18n/translate";
+import { messages, type MessageKey } from "@/lib/i18n/messages";
 
 type PermissionGateProps = {
   anyOf: readonly Permission[];
@@ -47,8 +48,9 @@ export function PermissionGate({ anyOf, override, children }: PermissionGateProp
   return <>{children}</>;
 }
 
-export function roleMessageKey(role: string): MessageKey {
-  return `role.${role}` as MessageKey;
+export function roleLabel(t: Translator, role: string, displayName?: string): string {
+  const key = `role.${role}`;
+  return Object.hasOwn(messages, key) ? t(key as MessageKey) : displayName || role;
 }
 
 export function rejudgeStatusMessageKey(status: string): MessageKey {

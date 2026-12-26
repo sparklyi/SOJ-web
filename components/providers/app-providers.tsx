@@ -5,12 +5,14 @@ import { ToastProvider, ToastViewport } from "@/components/ui/toast";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { defaultLocale, type Locale } from "@/lib/i18n/config";
 import { AuthProvider } from "./auth-provider";
+import { ExpiryNotice } from "@/components/auth/expiry-notice";
 import { I18nProvider } from "./i18n-provider";
 
 export function AppProviders({ children, locale = defaultLocale }: { children: ReactNode; locale?: Locale }) {
   return (
     <I18nProvider locale={locale}>
       <AuthProvider>
+        <ExpiryNotice />
         <TooltipProvider delayDuration={250}>
           <ToastProvider swipeDirection="right">
             {children}

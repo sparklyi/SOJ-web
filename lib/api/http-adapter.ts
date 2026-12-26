@@ -6,6 +6,7 @@ import type {
   AuditEventResponse,
   AuthResponse,
   ContestRegistrationResponse,
+  ContestRegistrationRequest,
   ContestResponse,
   ContestRoleAssignmentPageResponse,
   ContestRoleAssignmentResponse,
@@ -38,7 +39,6 @@ import type {
   RolePermissionUpdateRequest,
   RoleRevokeRequest,
   UploadedTestcaseSetResponse,
-  RefreshRequest,
   RegisterRequest,
   RunCreateRequest,
   RunResponse,
@@ -49,11 +49,10 @@ import type {
   UserPageResponse,
   UserResponse,
 } from "./backend-types";
-import { isGlobalRole } from "@/lib/auth/permissions";
 import type {
   AdminContest,
   AdminContestFilter,
-  AdminContestInput,
+  AdminContestUpdate,
   AdminLanguageUpdateInput,
   AdminProblemFilter,
   AdminUser,
@@ -96,14 +95,10 @@ type HttpAdapterOptions = {
 function mapLanguage(input: LanguageResponse): JudgeLanguage {
   return {
     id: input.id,
-    engine: input.engine,
-    engineLanguageId: input.engine_language_id,
+    slug: input.slug,
     name: input.name,
-    version: input.version ?? undefined,
-    compileCommand: input.compile_command ?? undefined,
-    runCommand: input.run_command ?? undefined,
-    defaultTimeLimitMs: input.default_time_limit_ms,
-    defaultMemoryLimitKb: input.default_memory_limit_kb,
+    timeLimitMs: input.time_limit_ms,
+    memoryLimitKb: input.memory_limit_kb,
     enabled: input.enabled,
   };
 }
@@ -115,7 +110,7 @@ function mapAdminUser(input: UserResponse): AdminUser {
     handle: input.username,
     bio: input.bio ?? "",
     status: input.status,
-    roles: (input.roles ?? []).filter(isGlobalRole),
+    roles: input.roles,
     createdAt: input.created_at,
     updatedAt: input.updated_at,
   };
@@ -143,7 +138,7 @@ function mapGlobalRoleAssignment(input: RoleAssignmentResponse): GlobalRoleAssig
     role: input.role as GlobalRoleAssignment["role"],
     grantedAt: input.granted_at,
   };
-  if (input.granted_by != null) assignment.grantedBy = input.granted_by;
+  if (input.granted_by_user_id != null) assignment.grantedBy = input.granted_by_user_id;
   return assignment;
 }
 
@@ -158,6 +153,9 @@ function mapPermissionCatalogEntry(input: PermissionSpecResponse): PermissionCat
 
 function mapRolePermissionEntry(input: RolePermissionResponse): RolePermissionEntry {
   return {
+    id: input.id,
+    displayName: input.display_name,
+    isSystem: input.is_system,
     code: input.code,
     scope: input.scope,
     locked: input.locked,
@@ -189,37 +187,35 @@ function mapReviewEvent(input: ProblemReviewEventResponse): ProblemReviewEvent {
 function mapRejudgeBatch(input: RejudgeBatchResponse): RejudgeBatch {
   const batch: RejudgeBatch = {
     id: input.id,
-    requestedBy: input.requested_by,
+    requestedByUserId: input.requested_by_user_id,
+    requestReason: input.request_reason,
+    requestedAt: input.requested_at,
+    canceledByUserId: input.canceled_by_user_id,
+    cancelReason: input.cancel_reason,
+    canceledAt: input.canceled_at,
     status: input.status,
-    reason: input.reason,
     totalCount: input.total_count,
     completedCount: input.completed_count,
     failedCount: input.failed_count,
     canceledCount: input.canceled_count,
-    createdAt: input.created_at,
-    updatedAt: input.updated_at,
+    finishedAt: input.finished_at,
   };
   if (input.problem_id != null) batch.problemId = input.problem_id;
   if (input.contest_id != null) batch.contestId = input.contest_id;
-  if (input.error_message) batch.errorMessage = input.error_message;
-  if (input.started_at) batch.startedAt = input.started_at;
-  if (input.finished_at) batch.finishedAt = input.finished_at;
   return batch;
 }
 
 function mapRejudgeBatchItem(input: RejudgeBatchItemResponse): RejudgeBatchItem {
-  const item: RejudgeBatchItem = {
-    id: input.id,
+  return {
+    attemptId: input.attempt_id,
     batchId: input.batch_id,
     submissionId: input.submission_id,
-    taskId: input.task_id,
     status: input.status,
+    createdAt: input.created_at,
+    dispatchedAt: input.dispatched_at,
+    finishedAt: input.finished_at,
+    updatedAt: input.updated_at,
   };
-  if (input.attempt_id != null) item.attemptId = input.attempt_id;
-  if (input.error_message) item.errorMessage = input.error_message;
-  if (input.started_at) item.startedAt = input.started_at;
-  if (input.finished_at) item.finishedAt = input.finished_at;
-  return item;
 }
 
 export function createHttpAdapter(options: HttpAdapterOptions = {}): ApiClient {
@@ -241,27 +237,6 @@ export function createHttpAdapter(options: HttpAdapterOptions = {}): ApiClient {
         });
         return mapAuthSession(data);
       },
-      refresh: async (input) => {
-        const data = await request<AuthResponse>("/api/v1/auth/refresh", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ refresh_token: input.refreshToken } satisfies RefreshRequest),
-        });
-        return mapAuthSession(data);
-      },
-      logout: async (input) => {
-        const body = input?.refreshToken ? JSON.stringify({ refresh_token: input.refreshToken } satisfies { refresh_token: string }) : undefined;
-        await request<undefined>("/api/v1/auth/logout", {
-          accessToken: options.accessToken,
-          method: "POST",
-          ...(body
-            ? {
-                headers: { "content-type": "application/json" },
-                body,
-              }
-            : {}),
-        });
-      },
       me: async () => {
         try {
           const data = await request<UserResponse>("/api/v1/me", {
@@ -279,18 +254,21 @@ export function createHttpAdapter(options: HttpAdapterOptions = {}): ApiClient {
         const filter = normalizeProblemFilter(input);
         const data = await request<PageResponse<ProblemResponse>>("/api/v1/problems", {
           accessToken: options.accessToken,
-          query: { page: filter.page, page_size: filter.pageSize, keyword: filter.query, difficulty: filter.difficulty, tag: filter.tag },
+          query: { page: filter.page, page_size: filter.pageSize, keyword: filter.query, difficulty: filter.difficulty, tag_id: filter.tagId },
         });
         const items = data.items.map(mapProblemSummary);
         return { items, total: data.total };
       },
-      get: async (id) => {
+      get: async (id, contestId) => {
+        const query = { contest_id: contestId };
         const [problem, statement] = await Promise.all([
           request<ProblemResponse>(`/api/v1/problems/${id}`, {
             accessToken: options.accessToken,
+            query,
           }),
           request<ProblemStatementResponse>(`/api/v1/problems/${id}/statement`, {
             accessToken: options.accessToken,
+            query,
           }),
         ]);
         return mapProblemDetail(problem, statement);
@@ -308,7 +286,6 @@ export function createHttpAdapter(options: HttpAdapterOptions = {}): ApiClient {
           accessToken: options.accessToken,
           method: "POST",
           headers: { "content-type": "application/json" },
-          // slug 由服务端生成；可选字段省略时后端回落默认值。
           body: JSON.stringify({
             title: input.title,
             difficulty: input.difficulty,
@@ -325,7 +302,6 @@ export function createHttpAdapter(options: HttpAdapterOptions = {}): ApiClient {
           accessToken: options.accessToken,
           method: "PATCH",
           headers: { "content-type": "application/json" },
-          // slug 不可改，已从输入契约中移除。
           body: JSON.stringify({
             title: input.title,
             difficulty: input.difficulty,
@@ -344,11 +320,8 @@ export function createHttpAdapter(options: HttpAdapterOptions = {}): ApiClient {
           headers: { "content-type": "application/json" },
           // 标题由服务端写入 problem.title，不再是题面入参。
           body: JSON.stringify({
-            description: input.description,
-            input_description: input.inputDescription,
-            output_description: input.outputDescription,
+            content: input.content,
             samples: input.samples,
-            hint: input.hint,
             source: input.source,
           }),
         });
@@ -408,12 +381,13 @@ export function createHttpAdapter(options: HttpAdapterOptions = {}): ApiClient {
       },
     },
     submissions: {
-      list: async () => {
+      list: async (filter = {}) => {
         const data = await request<PageResponse<SubmissionResponse>>("/api/v1/submissions", {
           accessToken: options.accessToken,
           query: {
-            page: 1,
-            page_size: 100,
+            page: filter.page ?? 1,
+            page_size: filter.pageSize ?? 100,
+            contest_id: filter.contestId,
           },
         });
         return { items: data.items.map(mapSubmissionSummary), total: data.total };
@@ -472,12 +446,12 @@ export function createHttpAdapter(options: HttpAdapterOptions = {}): ApiClient {
       },
     },
     contests: {
-      list: async () => {
+      list: async (filter = {}) => {
         const data = await request<PageResponse<ContestResponse>>("/api/v1/contests", {
           accessToken: options.accessToken,
           query: {
-            page: 1,
-            page_size: 100,
+            page: filter.page ?? 1,
+            page_size: filter.pageSize ?? 100,
           },
         });
         return { items: data.items.map((contest) => mapContestResponse(contest)), total: data.total };
@@ -495,31 +469,36 @@ export function createHttpAdapter(options: HttpAdapterOptions = {}): ApiClient {
           headers: { "content-type": "application/json" },
           body: JSON.stringify({
             display_name: input.displayName,
-            email: input.email,
             invite_code: input.inviteCode,
-          }),
+          } satisfies ContestRegistrationRequest),
         });
         return mapContestRegistration(data);
+      },
+      cancelRegistration: async (id) => {
+        await request<void>(`/api/v1/contests/${id}/registrations`, {
+          accessToken: options.accessToken,
+          method: "DELETE",
+        });
       },
       scoreboard: async (id) => {
         const rows: ScoreboardResponse["rows"] = [];
         let cursor: string | undefined;
         let firstPage: ScoreboardResponse | undefined;
 
-        for (let page = 0; page < 10; page += 1) {
+        const seen = new Set<string>();
+        do {
           const data = await request<ScoreboardResponse>(`/api/v1/contests/${id}/scoreboard`, {
             accessToken: options.accessToken,
             query: { page_size: 100, cursor },
           });
           firstPage ??= data;
+          if (firstPage.view !== data.view || (data.next_cursor && seen.has(data.next_cursor))) {
+            throw new ApiError("Scoreboard changed while loading.", "invalid_cursor", 400);
+          }
           rows.push(...data.rows);
           cursor = data.next_cursor;
-          if (!cursor) break;
-        }
-
-        if (cursor || !firstPage) {
-          throw new ApiError("Scoreboard has too many rows to load.", "api.pagination_limit", 200);
-        }
+          if (cursor) seen.add(cursor);
+        } while (cursor);
 
         return mapContestScoreboard({ ...firstPage, rows, next_cursor: undefined });
       },
@@ -527,7 +506,10 @@ export function createHttpAdapter(options: HttpAdapterOptions = {}): ApiClient {
         const data = await request<ContestRoleAssignmentPageResponse>(`/api/v1/contests/${id}/roles`, {
           accessToken: options.accessToken,
         });
-        return data.items.map(mapContestRoleAssignment);
+        return {
+          assignments: data.items.map(mapContestRoleAssignment),
+          availableRoles: data.available_roles.map((role) => ({ code: role.code, displayName: role.display_name })),
+        };
       },
       grantRole: async (id, input) => {
         const body: ContestRoleGrantRequest = { user_id: input.userId, role: input.role, reason: input.reason };
@@ -541,7 +523,7 @@ export function createHttpAdapter(options: HttpAdapterOptions = {}): ApiClient {
       },
       revokeRole: async (id, input) => {
         const body: ContestRoleRevokeRequest = { reason: input.reason };
-        await request<undefined>(`/api/v1/contests/${id}/roles/${input.role}/users/${input.userId}`, {
+        await request<undefined>(`/api/v1/contests/${id}/roles/${encodeURIComponent(input.role)}/users/${input.userId}`, {
           accessToken: options.accessToken,
           method: "DELETE",
           headers: { "content-type": "application/json" },
@@ -550,13 +532,12 @@ export function createHttpAdapter(options: HttpAdapterOptions = {}): ApiClient {
       },
     },
     languages: {
-      list: async (filter = {}): Promise<PageResult<JudgeLanguage>> => {
+      list: async (): Promise<PageResult<JudgeLanguage>> => {
         const data = await request<PageResponse<LanguageResponse>>(LANGUAGE_LIST_PATH, {
           accessToken: options.accessToken,
           query: {
             page: 1,
             page_size: 100,
-            engine: filter.engine,
           },
         });
         const items = data.items.map(mapLanguage);
@@ -625,7 +606,11 @@ export function createHttpAdapter(options: HttpAdapterOptions = {}): ApiClient {
             status: filter.status,
           },
         });
-        return { items: data.items.map(mapAdminUser), total: data.total };
+        return {
+          items: data.items.map(mapAdminUser),
+          total: data.total,
+          availableRoles: data.available_roles.map((role) => ({ code: role.code, displayName: role.display_name })),
+        };
       },
       updateUser: async (id, input) => {
         const body: AdminUserUpdateRequest = {};
@@ -652,7 +637,7 @@ export function createHttpAdapter(options: HttpAdapterOptions = {}): ApiClient {
       },
       revokeRole: async (id, input) => {
         const body: RoleRevokeRequest = { reason: input.reason };
-        await request<undefined>(`/api/v1/admin/users/${id}/roles/${input.role}`, {
+        await request<undefined>(`/api/v1/admin/users/${id}/roles/${encodeURIComponent(input.role)}`, {
           accessToken: options.accessToken,
           method: "DELETE",
           headers: { "content-type": "application/json" },
@@ -663,15 +648,15 @@ export function createHttpAdapter(options: HttpAdapterOptions = {}): ApiClient {
         list: async (filter = {}): Promise<PageResult<JudgeLanguage>> => {
           const data = await request<PageResponse<LanguageResponse>>("/api/v1/admin/languages", {
             accessToken: options.accessToken,
-            query: { page: filter.page ?? 1, page_size: filter.pageSize ?? 20, enabled: filter.enabled, engine: filter.engine },
+            query: { page: filter.page ?? 1, page_size: filter.pageSize ?? 20, enabled: filter.enabled },
           });
           return { items: data.items.map(mapLanguage), total: data.total };
         },
         update: async (id, input: AdminLanguageUpdateInput): Promise<JudgeLanguage> => {
           const body: LanguageUpdateRequest = {};
           if (input.enabled !== undefined) body.enabled = input.enabled;
-          if (input.defaultTimeLimitMs !== undefined) body.default_time_limit_ms = input.defaultTimeLimitMs;
-          if (input.defaultMemoryLimitKb !== undefined) body.default_memory_limit_kb = input.defaultMemoryLimitKb;
+          if (input.timeLimitMs !== undefined) body.time_limit_ms = input.timeLimitMs;
+          if (input.memoryLimitKb !== undefined) body.memory_limit_kb = input.memoryLimitKb;
           const data = await request<LanguageResponse>(`/api/v1/admin/languages/${id}`, {
             accessToken: options.accessToken,
             method: "PATCH",
@@ -692,7 +677,7 @@ export function createHttpAdapter(options: HttpAdapterOptions = {}): ApiClient {
               status: filter.status,
               owner: filter.owner,
               visibility: filter.visibility,
-              tag: filter.tag,
+              tag_id: filter.tagId,
             },
           });
           return { items: data.items.map(mapAuthoringProblem), total: data.total };
@@ -773,7 +758,7 @@ export function createHttpAdapter(options: HttpAdapterOptions = {}): ApiClient {
       },
       updateRolePermissions: async (role, input): Promise<RolePermissionEntry> => {
         const body: RolePermissionUpdateRequest = { permissions: input.permissions, reason: input.reason };
-        const data = await request<RolePermissionResponse>(`/api/v1/admin/roles/${role}/permissions`, {
+        const data = await request<RolePermissionResponse>(`/api/v1/admin/roles/${encodeURIComponent(role)}/permissions`, {
           accessToken: options.accessToken,
           method: "PUT",
           headers: { "content-type": "application/json" },
@@ -785,7 +770,7 @@ export function createHttpAdapter(options: HttpAdapterOptions = {}): ApiClient {
   };
 }
 
-function contestWriteRequest(input: AdminContestInput): ContestWriteRequest {
+function contestWriteRequest(input: AdminContestUpdate): ContestWriteRequest {
   const body: ContestWriteRequest = {
     title: input.title,
     visibility: input.visibility,
@@ -797,7 +782,7 @@ function contestWriteRequest(input: AdminContestInput): ContestWriteRequest {
   if (input.description !== undefined) body.description = input.description;
   if (input.inviteCode) body.invite_code = input.inviteCode;
   if (input.problems) {
-    body.problems = input.problems.map((problem) => ({ problem_id: problem.problemId, alias: problem.alias }));
+    body.problems = input.problems.map((problem) => ({ problem_id: problem.problemId, label: problem.label }));
   }
   return body;
 }

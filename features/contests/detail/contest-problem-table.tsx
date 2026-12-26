@@ -31,16 +31,18 @@ export function ContestProblemTable({ contest, t }: ContestProblemTableProps) {
                 在工具类里的残留；而每一行都点一盏蓝灯，强调色预算就爆了。
                 别名块回到中性的「一格」，靠等宽大字自己成立。 */}
             <div className="grid h-16 w-16 place-items-center rounded-soj-md border border-soj-line/70 bg-soj-bg/45 font-mono text-2xl font-semibold text-soj-text">
-              {problem.alias}
+              {problem.label}
             </div>
             <div className="min-w-0">
               <h3 className="text-xl font-semibold tracking-tight text-soj-text">{problem.title}</h3>
-              <p className="mt-1 text-sm text-soj-muted">{t("contests.problem.workspaceDescription")}</p>
+              {contest.canSubmit ? <p className="mt-1 text-sm text-soj-muted">{t("contests.problem.workspaceDescription")}</p> : null}
             </div>
-            <div>{contest.canSubmit ? <StatusPill tone="accent">{t("contests.problem.submitOpen")}</StatusPill> : <StatusPill tone="neutral">{t("contests.problem.reviewMode")}</StatusPill>}</div>
-            <LocalizedLink href={`/contests/${contest.id}/problems/${problem.problemId}`} className={buttonVariants({ variant: "solid", size: "sm" })} aria-label={`${t("contests.action.openProblem")} ${problem.alias}`}>
-              {t("contests.action.openProblem")}
-            </LocalizedLink>
+            <div>{contest.canSubmit ? <StatusPill tone="accent">{t("contests.problem.submitOpen")}</StatusPill> : <StatusPill tone="neutral">{t("contests.state.closed")}</StatusPill>}</div>
+            {contest.canSubmit ? (
+              <LocalizedLink href={`/contests/${contest.id}/problems/${problem.problemId}`} className={buttonVariants({ variant: "solid", size: "sm" })} aria-label={`${t("contests.action.openProblem")} ${problem.label}`}>
+                {t("contests.action.openProblem")}
+              </LocalizedLink>
+            ) : null}
           </article>
         ))}
       </div>

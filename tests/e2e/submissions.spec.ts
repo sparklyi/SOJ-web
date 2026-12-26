@@ -1,6 +1,16 @@
 import { expect, test } from "@playwright/test";
+import { injectSession } from "./helpers/session";
+
+test("submission history and source require login", async ({ page }) => {
+  for (const path of ["/submissions", "/submissions/5"]) {
+    await page.goto(path);
+    await expect(page.getByText("Sign in to continue", { exact: true })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Source code" })).toHaveCount(0);
+  }
+});
 
 test("submission list renders judge rows and verdict states", async ({ page }) => {
+  await injectSession(page);
   await page.goto("/submissions");
 
   await expect(page.getByRole("heading", { name: "Submissions" })).toBeVisible();
@@ -17,17 +27,21 @@ test("submission list renders judge rows and verdict states", async ({ page }) =
 });
 
 test("submission detail renders verdict, test points, source, and contest impact", async ({ page }) => {
+  await injectSession(page);
   await page.goto("/submissions/5");
 
   await expect(page.getByRole("heading", { name: "Submission #5" })).toBeVisible();
   await expect(page.getByText("Wrong Answer").first()).toBeVisible();
   await expect(page.getByText("Mismatch at point 4.")).toBeVisible();
-  await expect(page.getByRole("region", { name: "Test point matrix" })).toBeVisible();
-  await expect(page.getByText("#1")).toBeVisible();
-  await expect(page.getByText("#8")).toBeVisible();
-  // 源码面板对本人可见；比赛提交才有「比赛影响」。
+  const points = page.getByRole("region", { name: "Test point matrix" });
+  await expect(points).toBeVisible();
+  await expect(points.getByText("#1", { exact: true })).toBeVisible();
+  await expect(points.getByText("#4", { exact: true })).toBeVisible();
+  await expect(points.getByText(/^#\d+$/)).toHaveCount(4);
+  await expect(page.getByText("Effective verdict · #105 · Wrong Answer")).toBeVisible();
   await expect(page.getByRole("region", { name: "Source code" })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Contest impact" })).toBeVisible();
-  await expect(page.getByText("Penalty risk")).toBeVisible();
-  await expect(page.getByText("+20 min")).toBeVisible();
+  const impact = page.getByRole("region", { name: "Contest impact" });
+  await expect(impact.getByText("Sundial Weekly Contest")).toBeVisible();
+  await expect(impact.getByText("Not solved")).toBeVisible();
+  await expect(impact.getByText(/Penalty risk|\+20 min/)).toHaveCount(0);
 });

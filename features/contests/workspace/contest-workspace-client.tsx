@@ -1,9 +1,9 @@
 "use client";
 
+import { useAuth } from "@/components/providers/auth-provider";
 import { useAuthedData } from "@/components/auth/use-authed-data";
 import { createBrowserApiClient } from "@/lib/api/client";
 import { getContest } from "@/features/contests/api";
-import { getProblem } from "@/features/problems/api";
 import { ContestSubpageState } from "@/features/contests/contest-subpage-state";
 import { ContestWorkspacePage } from "@/features/contests/workspace/contest-workspace-page";
 
@@ -14,9 +14,11 @@ import { ContestWorkspacePage } from "@/features/contests/workspace/contest-work
  * 这里只在已登录的前提下带 token 取数；「比赛或题目不存在」由共用状态组件渲染。
  */
 export function ContestWorkspaceClient({ contestId, problemId }: { contestId: number; problemId: number }) {
-  const state = useAuthedData(() =>
-    Promise.all([getContest(contestId, createBrowserApiClient()), getProblem(problemId, createBrowserApiClient())]),
-  );
+  const { user } = useAuth();
+  const state = useAuthedData(() => {
+    const client = createBrowserApiClient();
+    return Promise.all([getContest(contestId, client, user), client.problems.get(problemId, contestId)]);
+  });
 
   return (
     <>
