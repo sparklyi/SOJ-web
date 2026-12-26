@@ -8,7 +8,7 @@ type TestPoint = {
 
 const statusClass: Record<JudgeStatus, string> = {
   queued: "border-soj-line bg-soj-surface text-soj-muted",
-  compiling: "border-soj-info/50 bg-soj-info/10 text-soj-info",
+  frozen: "border-soj-info/50 bg-soj-info/10 text-soj-info",
   running: "border-soj-accent/50 bg-soj-accent/10 text-soj-accent",
   accepted: "border-soj-success/50 bg-soj-success/10 text-soj-success",
   wrong_answer: "border-soj-danger/50 bg-soj-danger/10 text-soj-danger",
@@ -28,7 +28,7 @@ const statusClass: Record<JudgeStatus, string> = {
  */
 const statusCode: Record<JudgeStatus, string> = {
   queued: "…",
-  compiling: "…",
+  frozen: "…",
   running: "…",
   accepted: "AC",
   wrong_answer: "WA",

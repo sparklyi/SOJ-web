@@ -10,7 +10,7 @@ export type SubmissionTone = "neutral" | "info" | "accent" | "success" | "warnin
  */
 export const verdictLabels: Record<JudgeStatus, string> = {
   queued: "Queued",
-  compiling: "Compiling",
+  frozen: "Frozen",
   running: "Running",
   accepted: "Accepted",
   wrong_answer: "Wrong Answer",
@@ -38,7 +38,7 @@ export type SubmissionDisplayState = {
 
 const states: Record<JudgeStatus, Omit<SubmissionDisplayState, "status">> = {
   queued: { tone: "neutral", terminal: false, order: 10 },
-  compiling: { tone: "info", terminal: false, order: 20 },
+  frozen: { tone: "info", terminal: true, order: 40 },
   running: { tone: "accent", terminal: false, order: 30 },
   accepted: { tone: "success", terminal: true, order: 40 },
   wrong_answer: { tone: "danger", terminal: true, order: 40 },
@@ -71,9 +71,9 @@ export function sortSubmissionsByNewest<T extends Pick<SubmissionSummary, "submi
 
 export function buildSubmissionTimeline(submission: SubmissionSummary) {
   const current = getSubmissionDisplayState(submission.status);
+  if (submission.status === "frozen") return [current];
   const base = [
     getSubmissionDisplayState("queued"),
-    ...(current.order >= 20 ? [getSubmissionDisplayState("compiling")] : []),
     ...(current.order >= 30 ? [getSubmissionDisplayState("running")] : []),
   ];
 

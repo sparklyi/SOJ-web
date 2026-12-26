@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { SessionGate } from "@/components/auth/session-gate";
 import { PageShell } from "@/components/layout/page-shell";
 import { ContestDetailClient } from "@/features/contests/detail/contest-detail-client";
+import { parsePositiveId } from "@/lib/domain/id";
 
 /**
  * 比赛详情页。
@@ -12,9 +13,9 @@ import { ContestDetailClient } from "@/features/contests/detail/contest-detail-c
  */
 export default async function ContestDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const contestId = Number(id);
+  const contestId = parsePositiveId(id);
 
-  if (!Number.isInteger(contestId)) {
+  if (contestId === null) {
     notFound();
   }
 

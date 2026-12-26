@@ -8,23 +8,21 @@ test("author creates, validates, and submits a problem for review", async ({ pag
   await expect(page.getByRole("heading", { name: "Problem authoring" })).toBeVisible();
   await page.getByRole("link", { name: "New problem" }).click();
   await expect(page).toHaveURL(/\/manage\/problems\/new$/);
-  await expect(page.getByText("Step 1 of 5 · 5 remaining")).toBeVisible();
+  await expect(page.getByText("Step 1 of 4 · 4 remaining")).toBeVisible();
   // 标题只在建题这一步出现，之后由 problem.title 承载。
   await expect(page.getByLabel("Title")).toHaveCount(1);
 
   await page.getByLabel("Title").fill("Author Flow");
   await page.getByRole("button", { name: "Create and continue" }).click();
   await expect(page).toHaveURL(/\/manage\/problems\/\d+\?step=statement$/);
-  await expect(page.getByText("Step 2 of 5 · 4 remaining")).toBeVisible();
+  await expect(page.getByText("Step 2 of 4 · 3 remaining")).toBeVisible();
   await expect(page.getByLabel("Title")).toHaveCount(0);
 
-  await page.getByLabel("Description", { exact: true }).fill("Return the input value.");
-  await page.getByLabel("Input description").fill("One integer.");
-  await page.getByLabel("Output description").fill("The same integer.");
+  await page.getByLabel("Statement (Markdown)", { exact: true }).fill("Return the input value.\n\n## Input\nOne integer.\n\n## Output\nThe same integer.");
   await page.getByLabel("Sample 1 input").fill("1");
   await page.getByLabel("Sample 1 output").fill("1");
   await page.getByRole("button", { name: "Save statement" }).click();
-  await expect(page.getByText("Statement version saved.")).toBeVisible();
+  await expect(page.getByText("Statement saved.")).toBeVisible();
 
   await page.getByRole("button", { name: "Test data" }).click();
   await expect(page).toHaveURL(/\?step=testcase$/);
@@ -46,10 +44,9 @@ test("author creates, validates, and submits a problem for review", async ({ pag
   await expect(page.getByText("Testcase archive uploaded.")).toBeVisible();
   await expect(page.getByText("Parsed 2 cases.")).toBeVisible();
 
-  await page.getByRole("button", { name: "Validation" }).click();
-  await expect(page).toHaveURL(/\?step=check$/);
+  await expect(page.getByText("Step 3 of 4 · 1 remaining")).toBeVisible();
   await page.getByRole("button", { name: "Run validation" }).click();
-  await expect(page.getByText("The current versions passed validation.")).toBeVisible();
+  await expect(page.getByText("Validation passed.")).toBeVisible();
 
   await page.getByRole("button", { name: "Review" }).click();
   await expect(page).toHaveURL(/\?step=review$/);
@@ -63,7 +60,6 @@ test("ordinary user sees the authoring 403 state without a create entry", async 
     window.localStorage.setItem("soj.session", JSON.stringify(session));
   }, {
     accessToken: "e2e-user-access-token",
-    refreshToken: "e2e-user-refresh-token",
     user: {
       id: 7,
       handle: "lin-chen",
@@ -88,7 +84,7 @@ test("an existing problem never opens an empty create step", async ({ page }) =>
   // 必须归一到题面，而不是渲染一个没有操作的空白面板。
   await page.goto("/manage/problems/1?step=create");
 
-  await expect(page.getByLabel("Description", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("Statement (Markdown)", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Save statement" })).toBeVisible();
   await expect(page.getByLabel("Title")).toHaveCount(0);
 });
@@ -99,10 +95,14 @@ test("statement previews unsaved LaTeX, reports errors and preserves saved sourc
   const preview = page.getByRole("complementary", { name: "Live preview" });
   const source = String.raw`For $n < 10$ return **the sum**.
 
-$$\begin{pmatrix}1 & 2 \\ 3 & 4\end{pmatrix}$$`;
-  await page.getByLabel("Description", { exact: true }).fill(source);
-  await page.getByLabel("Input description").fill("One integer $n$.");
-  await page.getByLabel("Output description").fill("Print $n + 1$.");
+$$\begin{pmatrix}1 & 2 \\ 3 & 4\end{pmatrix}$$
+
+## Input
+One integer $n$.
+
+## Output
+Print $n + 1$.`;
+  await page.getByLabel("Statement (Markdown)", { exact: true }).fill(source);
   await page.getByLabel("Sample 1 input").fill("$literal$\n<img src=x>");
   await page.getByLabel("Sample 1 output").fill("2");
   await page.getByLabel("Sample 1 explanation").fill("Because $1 + 1 = 2$.");
@@ -111,7 +111,7 @@ $$\begin{pmatrix}1 & 2 \\ 3 & 4\end{pmatrix}$$`;
   await expect(preview.locator(".katex-error")).toHaveCount(0);
   await expect(preview.locator("pre").first()).toHaveText("$literal$\n<img src=x>");
   await expect(preview.locator("img")).toHaveCount(0);
-  const editorBox = await page.getByLabel("Description", { exact: true }).boundingBox();
+  const editorBox = await page.getByLabel("Statement (Markdown)", { exact: true }).boundingBox();
   const previewBox = await preview.boundingBox();
   expect(editorBox!.x + editorBox!.width).toBeLessThanOrEqual(previewBox!.x);
   await page.evaluate(() => window.scrollTo({ top: 400, behavior: "instant" }));
@@ -121,14 +121,14 @@ $$\begin{pmatrix}1 & 2 \\ 3 & 4\end{pmatrix}$$`;
   await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
   await page.screenshot({ path: test.info().outputPath("statement-preview-desktop.png") });
 
-  await page.getByLabel("Description", { exact: true }).fill(String.raw`$\frac{1}{$`);
+  await page.getByLabel("Statement (Markdown)", { exact: true }).fill(String.raw`$\frac{1}{$`);
   await expect(preview.getByText(/Formula error:/)).toBeVisible();
   await page.screenshot({ path: test.info().outputPath("statement-preview-error.png") });
-  await page.getByLabel("Description", { exact: true }).fill(source);
+  await page.getByLabel("Statement (Markdown)", { exact: true }).fill(source);
   await expect(preview.getByText(/Formula error:/)).toHaveCount(0);
   await page.getByRole("button", { name: "Save statement" }).click();
-  await expect(page.getByText("Statement version saved.")).toBeVisible();
-  await expect(page.getByLabel("Description", { exact: true })).toHaveValue(source);
+  await expect(page.getByText("Statement saved.")).toBeVisible();
+  await expect(page.getByLabel("Statement (Markdown)", { exact: true })).toHaveValue(source);
 });
 
 test("Chinese statement preview stacks on mobile without horizontal overflow", async ({ page }) => {
@@ -136,9 +136,9 @@ test("Chinese statement preview stacks on mobile without horizontal overflow", a
   await injectAuthor(page);
   await page.goto("/zh-CN/manage/problems/1?step=statement");
   const preview = page.getByRole("complementary", { name: "实时预览" });
-  await page.getByLabel("描述", { exact: true }).fill(String.raw`当 $n < 10$ 时，计算 $\frac{n(n+1)}{2}$。`);
+  await page.getByLabel("题面（Markdown）", { exact: true }).fill(String.raw`当 $n < 10$ 时，计算 $\frac{n(n+1)}{2}$。`);
   await expect(preview.locator(".katex")).toHaveCount(2);
-  const editorBox = await page.getByLabel("描述", { exact: true }).boundingBox();
+  const editorBox = await page.getByLabel("题面（Markdown）", { exact: true }).boundingBox();
   const previewBox = await preview.boundingBox();
   expect(previewBox!.y).toBeGreaterThan(editorBox!.y + editorBox!.height);
   await preview.scrollIntoViewIfNeeded();
@@ -151,7 +151,6 @@ async function injectAuthor(page: import("@playwright/test").Page) {
     window.localStorage.setItem("soj.session", JSON.stringify(session));
   }, {
     accessToken: "e2e-author-access-token",
-    refreshToken: "e2e-author-refresh-token",
     user: {
       id: 7,
       handle: "lin-chen",

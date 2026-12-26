@@ -24,4 +24,10 @@ export const manageMessages = {
     en: "Re-run submissions for a problem and follow the batch progress.",
     "zh-CN": "按题目重跑提交，并跟踪批次进度。",
   },
+  "manage.contests.createDescription": {
+    en: "Create a contest, then edit it or archive it from its contest page.",
+    "zh-CN": "创建比赛后，可在该场比赛的详情页编辑或归档。",
+  },
+  "manage.contests.edit": { en: "Edit contest", "zh-CN": "编辑比赛" },
+  "manage.contests.invalidProblemId": { en: "Enter a valid numeric problem ID.", "zh-CN": "请输入有效的数字题目 ID。" },
 } satisfies MessageCatalog;

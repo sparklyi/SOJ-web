@@ -3,126 +3,119 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { createBrowserApiClient } from "@/lib/api/client";
 import { ApiError } from "@/lib/api/errors";
-import { getApiMode } from "@/lib/api/mode";
 import type { Permission } from "@/lib/auth/permissions";
 import type { CurrentUser } from "@/lib/api/types";
-import { clearSession, readBrowserSession, restoreSession, sessionChangeEvent, sessionKey, type AuthSession } from "@/lib/auth/session";
-
-type AuthStatus = "loading" | "authenticated" | "anonymous";
+import { clearSession, expireBrowserSession, readBrowserSession, sessionChangeEvent, sessionKey, type AuthSession } from "@/lib/auth/session";
 
 type AuthState = {
-  status: AuthStatus;
+  status: "loading" | "authenticated" | "anonymous" | "expired";
   user: CurrentUser | null;
   session: AuthSession | null;
+  expired?: boolean;
 };
 
 type AuthContextValue = AuthState & {
   can: (permission: Permission) => boolean;
-  refresh: () => Promise<void>;
-  logout: () => Promise<void>;
+  reloadUser: () => Promise<void>;
+  logout: () => void;
 };
 
 const AuthContext = createContext<AuthContextValue | null>(null);
-
-const anonymousState: AuthState = {
-  status: "anonymous",
-  user: null,
-  session: null,
-};
+const anonymous: AuthState = { status: "anonymous", user: null, session: null };
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [state, setState] = useState<AuthState>({ status: "loading", user: null, session: null });
-  const mountedRef = useRef(false);
+  const [state, setState] = useState<AuthState>({ ...anonymous, status: "loading" });
   const requestRef = useRef(0);
 
-  const refresh = useCallback(async () => {
-    if (!mountedRef.current) return;
+  const expire = useCallback(() => {
+    ++requestRef.current;
+    // Keep the already validated view mounted behind the login dialog. Never
+    // expose an unverified identity restored from storage on a cold load.
+    setState((current) => current.user
+      ? { status: "expired", user: current.user, session: null, expired: true }
+      : { ...anonymous, expired: true });
+  }, []);
 
+  const reloadUser = useCallback(async () => {
     const requestId = ++requestRef.current;
-
-    let candidate: AuthSession | null = null;
-    try {
-      candidate = getApiMode() === "http" ? readBrowserSession() : restoreSession(window.localStorage);
-    } catch {
-      candidate = null;
-    }
-
+    const candidate = readBrowserSession();
     if (!candidate) {
-      if (getApiMode() === "mock" && readBrowserSession()) clearSession(window.localStorage);
-      if (mountedRef.current && requestId === requestRef.current) setState(anonymousState);
+      setState(anonymous);
+      return;
+    }
+    if (Date.parse(candidate.expiresAt) <= Date.now()) {
+      expireBrowserSession(candidate.accessToken);
       return;
     }
 
-    // Renewing the same account must keep authenticated workspaces mounted,
-    // otherwise a routine token rotation can discard an unsaved editor draft.
-    const candidateUserID = candidate.user.id;
-    setState((current) => current.status === "authenticated" && current.user?.id === candidateUserID
-      ? current
-      : { status: "loading", user: null, session: null });
-
+    setState((current) => current.user?.id === candidate.user.id ? current : { ...anonymous, status: "loading" });
     try {
       const user = await createBrowserApiClient().auth.me();
-      if (!mountedRef.current || requestId !== requestRef.current) return;
-
-      if (!user) {
-        clearSession(window.localStorage);
-        setState(anonymousState);
+      if (requestId !== requestRef.current || readBrowserSession()?.accessToken !== candidate.accessToken) return;
+      if (!user || user.id !== candidate.user.id || Date.parse(candidate.expiresAt) <= Date.now()) {
+        expireBrowserSession(candidate.accessToken);
         return;
       }
-
-      const current = readBrowserSession();
-      if (!current || current.user.id !== candidate.user.id) return;
-      setState({ status: "authenticated", user, session: { ...current, user } });
+      setState({ status: "authenticated", user, session: { ...candidate, user } });
     } catch (error) {
-      // Do not expose a locally restored candidate until the server validates it.
-      if (requestId === requestRef.current && readBrowserSession()?.refreshToken === candidate.refreshToken && error instanceof ApiError && (error.status === 401 || error.status === 403)) {
-        clearSession(window.localStorage);
+      if (requestId !== requestRef.current) return;
+      if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
+        expireBrowserSession(candidate.accessToken);
+      } else {
+        setState((current) => current.user ? current : anonymous);
       }
-      if (mountedRef.current && requestId === requestRef.current) setState(anonymousState);
     }
   }, []);
 
-  const logout = useCallback(async () => {
-    const session = state.session;
-    try {
-      if (session) {
-        await createBrowserApiClient({ accessToken: session.accessToken }).auth.logout({ refreshToken: session.refreshToken });
-      }
-    } finally {
-      clearSession(window.localStorage);
-      setState(anonymousState);
-    }
-  }, [state.session]);
-
+  const logout = useCallback(() => clearSession(window.localStorage), []);
   const can = useCallback((permission: Permission) => state.user?.permissions.includes(permission) ?? false, [state.user]);
 
   useEffect(() => {
-    if (!state.session || getApiMode() !== "http") return;
-    const timer = window.setTimeout(() => void refresh(), Math.max(0, Math.min(Date.parse(state.session.expiresAt) - Date.now(), 2_147_483_647)));
+    const session = state.session;
+    if (!session) return;
+    let timer: number;
+    function schedule() {
+      if (!session) return;
+      const remaining = Date.parse(session.expiresAt) - Date.now();
+      if (remaining <= 0) expireBrowserSession(session.accessToken);
+      else timer = window.setTimeout(schedule, Math.min(remaining, 2_147_483_647));
+    }
+    schedule();
     return () => window.clearTimeout(timer);
-  }, [state.session, refresh]);
+  }, [state.session]);
 
   useEffect(() => {
-    mountedRef.current = true;
-
+    const requests = requestRef;
+    function handleChange(event: Event) {
+      if (event instanceof CustomEvent && event.detail === "expired") expire();
+      else void reloadUser();
+    }
     function handleStorage(event: StorageEvent) {
-      if (event.storageArea === window.localStorage && (event.key === sessionKey || event.key === null)) {
-        void refresh();
+      if (event.storageArea !== window.localStorage || (event.key !== sessionKey && event.key !== null)) return;
+      if (event.key === sessionKey && !event.newValue && event.oldValue) {
+        try {
+          if (Date.parse(JSON.parse(event.oldValue).expiresAt) <= Date.now()) {
+            expire();
+            return;
+          }
+        } catch { /* Malformed entries are ignored. */ }
       }
+      void reloadUser();
     }
 
-    window.addEventListener(sessionChangeEvent, refresh);
+    window.addEventListener(sessionChangeEvent, handleChange);
     window.addEventListener("storage", handleStorage);
-    queueMicrotask(() => void refresh());
-
+    let active = true;
+    queueMicrotask(() => { if (active) void reloadUser(); });
     return () => {
-      mountedRef.current = false;
-      window.removeEventListener(sessionChangeEvent, refresh);
+      active = false;
+      ++requests.current;
+      window.removeEventListener(sessionChangeEvent, handleChange);
       window.removeEventListener("storage", handleStorage);
     };
-  }, [refresh]);
+  }, [expire, reloadUser]);
 
-  return <AuthContext.Provider value={{ ...state, can, refresh, logout }}>{children}</AuthContext.Provider>;
+  return <AuthContext.Provider value={{ ...state, can, reloadUser, logout }}>{children}</AuthContext.Provider>;
 }
 
 export function useAuth() {

@@ -3,105 +3,35 @@
 import { useEffect, useState } from "react";
 import { useAuth } from "@/components/providers/auth-provider";
 import { createBrowserApiClient } from "@/lib/api/client";
-import type { ContestRole } from "@/lib/auth/permissions";
+import type { ContestSummary } from "@/lib/api/types";
+import { contestCapabilities } from "@/lib/domain/contest";
 
-export type ContestAccessState = "checking" | "granted" | "denied";
+type Lookup = { contestId: number; userId: number; contest: ContestSummary | null };
+type Access = "checking" | "granted" | "denied";
 
-export type ContestAccess = {
-  state: ContestAccessState;
-  roles: ContestRole[];
-  ownerUserId: number | null;
-};
-
-type ScopedFacts = {
-  ownerUserId: number | null;
-  roles: ContestRole[];
-};
-
-const unresolved: ContestAccess = { state: "checking", roles: [], ownerUserId: null };
-const denied: ContestAccess = { state: "denied", roles: [], ownerUserId: null };
-const granted: ContestAccess = { state: "granted", roles: [], ownerUserId: null };
-
-/**
- * Reads the caller's per-contest authorization facts from the contest payload.
- *
- * Contest roles are never part of the global permission set. The backend grants
- * them through `/contests/{id}/roles`, rejects them on the global role endpoint
- * with `role.invalid_role`, and only exposes a caller's own assignments per
- * contest through `current_user_roles` (after `actorWithContestRoles`). A
- * capability derived from one of those roles therefore cannot be answered by
- * `can(...)` and needs this round trip. The single exception is admin/root:
- * `contest.manage_all` already sits in their session permission list, so they
- * skip the lookup entirely.
- *
- * Only the network lookup runs in an effect. The other outcomes are derived
- * during render, so a viewer never sees a flash of the wrong state.
- */
-function useScopedFacts(contestId: number) {
+/** Detail already has scoped grants. Direct links to management routes load them once. */
+export function useContestAccess(contestId: number, initial?: ContestSummary) {
   const { status, user, can } = useAuth();
-  const [lookup, setLookup] = useState<{ key: string; facts: ScopedFacts } | null>(null);
-
-  const isAuthenticated = status === "authenticated" && user !== null;
-  const isFullAccess = can("contest.manage_all");
-  const lookupKey = user ? `${contestId}:${user.id}` : "";
+  const [lookup, setLookup] = useState<Lookup | null>(null);
 
   useEffect(() => {
-    if (!isAuthenticated || isFullAccess || !user) return;
-
-    let cancelled = false;
-    const key = `${contestId}:${user.id}`;
-
-    createBrowserApiClient()
-      .contests.get(contestId)
-      .then((contest) => {
-        if (cancelled) return;
-        setLookup({ key, facts: { ownerUserId: contest.ownerUserId, roles: contest.currentUserRoles } });
-      })
-      .catch(() => {
-        if (!cancelled) setLookup({ key, facts: { ownerUserId: null, roles: [] } });
-      });
-
-    return () => {
-      cancelled = true;
+    if (initial || !user || status !== "authenticated") return;
+    let active = true;
+    const resolve = (contest: ContestSummary | null) => {
+      if (active) setLookup({ contestId, userId: user.id, contest });
     };
-  }, [contestId, isAuthenticated, isFullAccess, user]);
+    createBrowserApiClient().contests.get(contestId).then(resolve, () => resolve(null));
+    return () => { active = false; };
+  }, [contestId, initial, status, user]);
 
-  return { status, isAuthenticated, isFullAccess, userId: user?.id ?? null, facts: lookup && lookup.key === lookupKey ? lookup.facts : null };
-}
+  const contest = initial ?? (lookup?.contestId === contestId && lookup.userId === user?.id ? lookup.contest : undefined);
+  const capabilities = contest ? contestCapabilities(contest, user) : undefined;
+  function access(granted?: boolean): Access {
+    if (status === "loading") return "checking";
+    if (!user) return "denied";
+    if (can("contest.manage_all") || granted) return "granted";
+    return contest === undefined ? "checking" : "denied";
+  }
 
-function decide(
-  status: "loading" | "authenticated" | "anonymous",
-  isAuthenticated: boolean,
-  isFullAccess: boolean,
-  userId: number | null,
-  facts: ScopedFacts | null,
-  accepted: readonly ContestRole[],
-): ContestAccess {
-  if (status === "loading") return unresolved;
-  if (!isAuthenticated) return denied;
-  if (isFullAccess) return granted;
-  if (facts === null) return unresolved;
-
-  // Mirrors `canManageContest` on the backend: admin/root, the contest owner, or
-  // the matching permission contributed by a scoped role.
-  const isOwner = userId !== null && facts.ownerUserId === userId;
-  const holdsAcceptedRole = facts.roles.some((role) => accepted.includes(role));
-  const outcome: ContestAccess = { state: "granted", roles: facts.roles, ownerUserId: facts.ownerUserId };
-  return isOwner || holdsAcceptedRole ? outcome : { ...denied, roles: facts.roles, ownerUserId: facts.ownerUserId };
-}
-
-/**
- * `requireContestManager`: may administer that contest's role assignments.
- */
-export function useContestRoleAccess(contestId: number): ContestAccess {
-  const { status, isAuthenticated, isFullAccess, userId, facts } = useScopedFacts(contestId);
-  return decide(status, isAuthenticated, isFullAccess, userId, facts, ["contest_manager"]);
-}
-
-/**
- * `requireContestJudge`: may rejudge that contest and read its results.
- */
-export function useContestJudgeAccess(contestId: number): ContestAccess {
-  const { status, isAuthenticated, isFullAccess, userId, facts } = useScopedFacts(contestId);
-  return decide(status, isAuthenticated, isFullAccess, userId, facts, ["contest_manager", "contest_judge"]);
+  return { manage: access(capabilities?.manage), judge: access(capabilities?.judge), ended: contest?.status === "ended" };
 }

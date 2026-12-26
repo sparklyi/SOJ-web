@@ -1,274 +1,65 @@
-# SOJ-web v2 OpenAPI Inventory
-
-Source: `../SOJ/api/openapi.yaml`
-
-This inventory is the frontend contract checkpoint for the v2 API adaptation. Mock mode may model fields that are not available yet, but every such field must be listed here as a backend contract gap.
-
-## Integration Status
-
-HTTP mode now adapts the SOJ OpenAPI contract through `lib/api/http-adapter.ts` and keeps the page-facing model in `lib/api/types.ts` stable.
-
-Connected in HTTP mode:
-
-- Auth login, register, refresh, logout, and current user.
-- Problem list, detail, statement, stats, and language selection.
-- Submission list, detail, create, self-run create, and self-run detail.
-- Contest list, detail, registration, and ACM scoreboard.
-- Owner problem listing, problem creation/editing, statement versions, testcase archive upload, validation checks, authoring state, and publication.
-- Problem review queue, review decision, and review event history.
-- Contest-scoped role assignments: list, grant, and revoke.
-- Rejudge batches: list, create, detail, and cancel.
-- Global role administration: user listing/search, user update, and role grant/revoke.
-
-Browser-origin requests should use the same-origin `/soj-api/*` proxy configured in `next.config.ts`; server-side requests can use `SOJ_API_INTERNAL_BASE_URL` or `NEXT_PUBLIC_SOJ_API_BASE_URL` when an absolute backend URL is required.
-
-## Auth
-
-Used by v2:
-
-- `POST /api/v1/auth/register`
-- `POST /api/v1/auth/login`
-- `POST /api/v1/auth/refresh`
-- `POST /api/v1/auth/logout`
-- `GET /api/v1/me`
-
-Available schemas:
-
-- `RegisterRequest`
-- `LoginRequest`
-- `RefreshRequest`
-- `AuthEnvelope`
-- `UserEnvelope`
-
-## Problems
-
-Used by v2:
-
-- `GET /api/v1/problems`
-- `GET /api/v1/problems/{id}`
-- `GET /api/v1/problems/{id}/statement`
-- `GET /api/v1/problems/{id}/stats`
-- `GET /api/v1/problems?mine=true`
-- `POST /api/v1/problems`
-- `PATCH /api/v1/problems/{id}`
-- `POST /api/v1/problems/{id}/statement`
-- `POST /api/v1/problems/{id}/testcase-sets`
-- `POST /api/v1/problems/{id}/checks`
-- `GET /api/v1/problems/{id}/authoring`
-
-Available schemas:
-
-- `ProblemPageEnvelope`
-- `ProblemEnvelope`
-- `ProblemStatementEnvelope`
-- `ProblemStatsEnvelope`
-
-The author console consumes owner-scoped problem create/update, statement, testcase, check, and review-submission endpoints. Publication remains controlled by the backend review workflow after the current testcase set passes its readiness gate.
-
-## Problem Review
-
-Used by v2:
-
-- `GET /api/v1/problems/review-queue`
-- `POST /api/v1/problems/{id}/review`
-- `POST /api/v1/problems/{id}/review/decision`
-- `GET /api/v1/problems/{id}/review/events`
-
-Available schemas:
-
-- `ProblemReviewQueueEnvelope`
-- `ProblemReviewDecisionRequest`
-- `ProblemReviewEventPageEnvelope`
-
-Frontend notes:
-
-- The review workbench at `/manage/reviews` is gated on `problem.review` or `problem.manage_all`, mirroring `CanViewReviewQueue`.
-- `x-auth` differs between create and update: `POST /problems` is `author-admin-root` (any authoring role may open a draft) while `PATCH /problems/{id}` is `owner-admin-root`. The authoring console relies on create for new drafts and on ownership for edits of existing ones.
-- The decision endpoint requires `problem.review` plus `problem.publish` and refuses a reviewer who owns the problem, which keeps approval a two-person decision. Full-access roles bypass both gates (`CanDecideReview`).
-
-## Rejudge
-
-Used by v2:
-
-- `GET /api/v1/rejudge-batches`
-- `POST /api/v1/rejudge-batches`
-- `GET /api/v1/rejudge-batches/{id}`
-- `POST /api/v1/rejudge-batches/{id}/cancel`
-
-Available schemas:
-
-- `RejudgeBatchPageEnvelope`
-- `RejudgeBatchEnvelope`
-- `RejudgeBatchDetailEnvelope`
-
-Frontend notes:
-
-- The global rejudge console at `/manage/rejudge` is gated on `submission.rejudge` or `problem.manage_all`, which covers the operator and admin/root sessions that can create a problem-target batch.
-- The contest-scoped console at `/contests/{id}/rejudge` is reachable only from the contest detail page, which resolves its own access from the contest payload. It pins the target to that one contest so a judge never types a foreign ID.
-- Batch listing is open to any authenticated caller (`x-auth: user`) but the backend scopes non-admin callers to the batches they requested; the console therefore renders only what the caller may see without a client-side filter.
-- Exactly one target (problem or contest) is accepted. A problem target needs `submission.rejudge` (`CanRejudge`); a contest target is a contest-judge decision (admin/root, contest owner, contest manager, or contest judge, per `requireContestJudge`) and the backend re-validates that the contest has ended.
-- The target picker offers only the kinds the viewer may actually submit: `submission.rejudge` for a problem target, and admin/root, `contest.manage`, or `contest.judge` for a contest target. The two lists are derived from the same predicates as `requireContestJudge`, so a judge without `submission.rejudge` sees a contest-only console instead of a form that fails on submit.
-
-## Contest Roles
-
-Used by v2:
-
-- `GET /api/v1/contests/{id}/roles`
-- `POST /api/v1/contests/{id}/roles`
-- `DELETE /api/v1/contests/{id}/roles/{role}/users/{user_id}`
-
-Available schemas:
-
-- `ContestRoleAssignmentPageEnvelope`
-- `ContestResponse.current_user_roles`
-
-Frontend notes:
-
-- `ContestSummary.currentUserRoles` maps from `current_user_roles`, which the backend fills for the requesting session and always returns as an array.
-- Contest roles are not part of the global permission set, so the UI resolves access to `/contests/{id}/roles` from the contest owner, an existing `contest_manager` assignment, or an admin/root session. The shared hook lives at `lib/auth/contest-access.ts` and mirrors the backend predicates `requireContestManager` and `requireContestJudge`.
-- The contest detail page only links to the role manager for viewers who pass that check, and the manager route re-checks independently, so a direct URL visit cannot bypass the gate.
-- `ContestRoleManager` keeps the per-contest assignments in one place; the global role endpoint rejects a contest role with `role.invalid_role`, so the two surfaces must stay separate.
-
-## Global Roles
-
-Used by v2:
-
-- `GET /api/v1/admin/users`
-- `PATCH /api/v1/admin/users/{id}`
-- `POST /api/v1/admin/users/{id}/roles`
-- `DELETE /api/v1/admin/users/{id}/roles/{role}`
-
-Available schemas:
-
-- `UserPageEnvelope`
-- `UserEnvelope`
-- `RoleAssignmentResponse`
-
-Frontend notes:
-
-- The role manager at `/admin/users` is gated on `user.manage`; grant and revoke actions additionally check `role.grant` and `role.revoke`.
-- The signed-in account cannot change its own global roles; the backend rejects the request and the UI disables the form.
-- `system.manage` is reserved in the backend permission set and no HTTP endpoint consumes it yet, so no frontend surface offers it.
-
-## Submissions And Runs
-
-Used by v2:
-
-- `POST /api/v1/submissions`
-- `GET /api/v1/submissions`
-- `GET /api/v1/submissions/{id}`
-- `POST /api/v1/runs`
-- `GET /api/v1/runs/{id}`
-
-Available schemas:
-
-- `SubmissionCreateRequest`
-- `SubmissionEnvelope`
-- `SubmissionPageEnvelope`
-- `SubmissionResponse`
-- `SubmissionResultSummary`
-- `SubmissionCaseSummary`
-- `RunEnvelope`
-
-Available submission fields support queued, running, judged, score, time, memory, case summaries, and safe error summaries.
-
-Frontend notes:
-
-- Submission list requires a user token in HTTP mode.
-- Detail visibility remains enforced by backend owner/admin/root/contest rules.
-- Page-level browser clients read the local session token before calling protected detail or create endpoints.
-
-## Languages
-
-Used by v2:
-
-- `GET /api/v1/languages`
-
-Available schemas:
-
-- `LanguagePageEnvelope`
-- `LanguageResponse`
-
-Frontend notes:
-
-- HTTP mode requests enabled SOJ agent languages for regular users without admin permissions.
-
-## Contests
-
-Used by v2:
-
-- `GET /api/v1/contests`
-- `GET /api/v1/contests/{id}`
-- `POST /api/v1/contests/{id}/registrations`
-- `GET /api/v1/contests/{id}/scoreboard`
-
-Available schemas:
-
-- `ContestPageEnvelope`
-- `ContestEnvelope`
-- `ContestRegistrationEnvelope`
-- `ScoreboardEnvelope`
-
-First release does not consume contest create/update/delete endpoints.
-
-Frontend notes:
-
-- `ContestSummary.type` maps from backend `scoring_mode`.
-- `ContestSummary.ownerUserId` maps from backend `owner_user_id` and backs the owner check in the contest role access hook.
-- `ContestSummary.registered` maps from backend current-user registration state. The frontend still keeps a user-scoped local registration bridge immediately after a successful registration so the workspace can transition before the next fetch.
-- Contest problem titles use backend-enriched `problems[].title` with an alias fallback.
-
-## ACM Scoreboard
-
-Available:
-
-- `ScoreboardResponse.view`
-- `ScoreboardResponse.problems`
-- `ScoreboardRow.rank`
-- `ScoreboardRow.display_name`
-- `ScoreboardRow.accepted_count`
-- `ScoreboardRow.penalty_minutes`
-- `ScoreboardCell.status`
-- `ScoreboardCell.attempts`
-- `ScoreboardCell.frozen_attempts`
-- `ScoreboardCell.penalty_minutes`
-- `ScoreboardCell.accepted_at`
-- `ScoreboardCell.last_submission_id`
-
-This is enough for ACM live, frozen, and final table views.
-
-## OI/IOI Scoreboard Gaps
-
-Not available in the current OpenAPI contract:
-
-- Non-ACM scoring mode values.
-- Per-row total score for OI/IOI.
-- Per-cell partial score.
-- Per-cell max score.
-- Highest scoring submission metadata.
-- Score delta event stream.
-- Subtask or group breakdown in scoreboard cells.
-
-Mock mode must model these fields separately until the backend contract is extended.
-
-## Arena Event Gaps
-
-Not available in the current OpenAPI contract:
-
-- Arena event feed endpoint.
-- Rank movement event type.
-- First accepted event type.
-- Freeze countdown event projection.
-- Score delta event projection.
-- Public display-safe participant metadata for big-screen mode.
-
-Mock mode must model Arena events separately until the backend contract is extended.
-
-## Known Follow-Up
-
-Backend contract follow-ups before removing frontend bridges:
-
-- Add OI/IOI scoreboard fields listed above if those modes remain product scope.
-- Add Arena event feed fields listed above if the live signal surface remains product scope.
-- `system.manage` is carried by full-access roles but has no HTTP endpoint yet; either attach it to a system administration surface or drop it from `AllPermissions`.
-- The `x-auth` hints for the admin and rejudge endpoints were corrected to match the handlers: admin user/role/language administration is `admin-root` (the handlers authorize `user.manage`, `role.grant`, `role.revoke`, and `actor.Admin()`), and rejudge is `operator-contest-judge-owner-admin-root`.
+# SOJ-web HTTP contract
+
+This frontend targets the 19-table SOJ project. The backend reference is [SOJ OpenAPI](https://github.com/sparklyi/SOJ/blob/main/api/openapi.yaml). The web boundary is `lib/api/backend-types.ts` and `lib/api/http-adapter.ts`. Mappers convert HTTP names to the models in `lib/api/types.ts`. The mock adapter uses the same page-facing models.
+
+All paths below are relative to `/api/v1`. Successful JSON responses provide `data`. Errors use `error.code`, `error.message` and optional `error.details`. Mutations returning 204 have no body. Offset lists use `page` and `page_size`. The scoreboard follows its own cursor.
+
+## Identity and access
+
+| Endpoint | Behavior |
+| --- | --- |
+| `POST /auth/register`, `POST /auth/login` | Only these endpoints issue credentials. The three fields of `data` are `user`, `access_token` and `expires_in` in seconds. Registration requires at least eight characters and at most 72 UTF-8 bytes for the password. |
+| `GET /me` | Validate a saved JWT with a bearer header and read current global permissions. |
+| `GET /admin/users`, `PATCH /admin/users/{id}` | Filter users and update username, bio or status. Setting a deleted user to active restores the saved status, which can be disabled. |
+| `POST /admin/users/{id}/roles`, `DELETE /admin/users/{id}/roles/{role}` | Global role assignments use role codes and a reason. Responses may include `granted_by_user_id`. |
+| `GET /admin/roles`, `PUT /admin/roles/{role}/permissions` | Requires `role.permission.manage`. Use the returned role ID, code, display name, scope, system flag, lock and permission list. Locked roles retain exactly their server grants. |
+| `GET /admin/audit-events` | Each object ID is numeric. Role permission diffs are `metadata.role`, `metadata.added` and `metadata.removed`. Both changes are arrays. |
+| `GET /stats/site` | Public counters for problems, submissions and languages. |
+
+The browser keeps the JWT, its absolute expiry and the display identity in `soj.session`. On startup, protected content waits for `/me`. Expiry or a matching HTTP 401 clears the credential. An open editor stays mounted behind a same-account login prompt. Interrupted mutations require an explicit retry. A late rejection for an older token cannot clear a newer login. Logout is local. A previously issued JWT remains valid until expiry.
+
+Global UI gates read `user.permissions`. The built-in admin and root roles start with 16 global permissions. The other three catalog permissions apply within a contest. Role codes may be database-defined. Both `GET /admin/users` and `GET /admin/users/cursor` return `available_roles` with codes and display names for holders of `role.grant`, otherwise an empty array. Assignment choices are independent of permission matrix access.
+
+## Problems and review
+
+| Endpoint | Behavior |
+| --- | --- |
+| `GET /problems`, `GET /problems/{id}` | Anonymous reads cover published public content. The catalog uses `keyword`, `difficulty` and a positive `tag_id`. Authoring uses `mine=true`. Management also filters by owner, status and visibility. Contest workspaces supply `contest_id` on both the problem and statement reads. |
+| `POST /problems`, `PATCH /problems/{id}` | Numeric problem IDs. Send title, optional difficulty, visibility, limits and tag names. Difficulty is `easy`, `medium` or `hard`. Defaults are `medium` and `private`. Read limits from `limits` and tags as `[{id,name}]`. Tag names retain punctuation and Unicode. Duplicate names in one write are rejected case-insensitively. |
+| `GET /problems/{id}/statement`, `POST /problems/{id}/statement` | Send Markdown `content`, `samples` with literal input/output and optional explanation, and optional `source`. The server supplies `problem_id` and `title`. Each sample field is limited to 64 KiB. |
+| `POST /problems/{id}/testcase-sets` | Multipart `archive`. Display case count, size, checksum, current flag, upload time and uploader. Surface upload warnings and validation errors from `details.findings`. |
+| `GET /problems/{id}/authoring` | Returns problem, optional statement and current test set, flow, structural readiness and blockers. Steps are `create`, `statement`, `testcase`, `review`. |
+| `POST /problems/{id}/checks` | 200 with `problem_id`, optional `testcase_set_id`, `summary` and `findings`. Validation reads the current inputs. Results last only in the current test-data view. |
+| `POST /problems/{id}/review`, `GET /problems/review-queue` | Submit a structurally ready draft or returned problem. A prior validation request is optional. |
+| `POST /problems/{id}/review/decision`, `GET /problems/{id}/review/events` | Approve or request changes. Returning a problem requires a comment. The limit is 1,000 characters. Approval checks the current archive. History records review decisions. |
+| `DELETE /problems/{id}`, `POST /problems/{id}/restore` | Soft deletion uses `deleted_at` independently of `draft`, `in_review`, `changes_requested` or `published`. |
+
+Statement or archive changes return published or pending work to draft. Metadata updates invalidate pending review. Public rendering and author preview share [markdown-it with HTML disabled](https://github.com/markdown-it/markdown-it/blob/master/docs/safety.md) and [KaTeX with trust disabled](https://katex.org/docs/options.html). Fenced code and sample input/output stay literal.
+
+## Execution and rejudge
+
+| Endpoint | Behavior |
+| --- | --- |
+| `GET /languages`, `GET /admin/languages`, `PATCH /admin/languages/{id}` | The public catalog supplies enabled languages. Each row has `id`, `slug`, `name`, `enabled`, `time_limit_ms` and `memory_limit_kb`. Admins can update enablement and limits. The editor matches `c`, `cpp17`, `go`, `java`, `nodejs`, `python3` and `rust` by slug and sends the returned numeric ID. |
+| `POST /submissions`, `GET /submissions`, `GET /submissions/{id}` | Create with `problem_id`, optional `contest_id`, `language_id` and `source_code`. Show the latest execution status separately from `result.status`, the effective verdict retained across rejudges. `frozen` hides a verdict. |
+| `GET /submissions/{id}/source` | The server applies owner, inspection and contest access rules. A detail 403 still permits an independent source request. Only that endpoint can authorize source display. |
+| `POST /runs`, `GET /runs/{id}` | Send source, language and stdin. Omit `problem_id` in the playground. Redis results expire without an extension on read. A polling 404 prompts a fresh run. Only the owner and holders of `judge.inspect` may read a run. |
+| `POST /rejudge-batches`, `GET /rejudge-batches` | Supply exactly one of `problem_id` and `contest_id` plus a reason of 1–500 characters. Problem rejudges target practice submissions. Contest batches require an ended contest and contest judging access. List and detail use current grants. After a contest is deleted, its owner and global contest managers retain batch history. |
+| `GET /rejudge-batches/{id}`, `POST /rejudge-batches/{id}/cancel` | Batches expose requester, reason, timestamps, progress and optional cancellation fields. Items reference batch, submission and attempt. Cancellation affects only queued attempts that have never been dispatched. |
+
+Source text must be UTF-8 without NUL and at most 1 MiB. Only executed cases are displayed. A zero `time_ms` is meaningful. Effective results may include the first failed case and compiler output. Privileged `admin_diagnostics` describe the latest attempt with its status and optional runtime, trace ID, compiler output, error and timestamps. Self-run output streams are separate from formal diagnostics.
+
+## Contests and standings
+
+| Endpoint | Behavior |
+| --- | --- |
+| `GET /contests`, `GET /contests/{id}` | Read `draft`, `published`, `running` or `ended` with schedule, registration and scoped grants. The server determines the phase. A `published` response means upcoming, regardless of the browser clock. Problem rows have `contest_id`, `problem_id`, `label`, `display_order` and optional title. Before the round starts, only staff see the problems. |
+| `POST /contests`, `PATCH /contests/{id}`, `DELETE /contests/{id}` | Write `draft` or `published`. Problem input is an ordered list of `{problem_id,label}`. After start, omit locked start time, problem list and publication state. Deletion removes the round from the list. |
+| `POST /contests/{id}/registrations`, `DELETE /contests/{id}/registrations` | Before a published round starts, register with `display_name` and optional `invite_code` or cancel with DELETE. Registration returns contest ID, user ID, display name and registration time. |
+| `GET /contests/{id}/roles` | Returns `items`, `total` and `available_roles` with code and display name. The manager uses this catalog directly. |
+| `POST /contests/{id}/roles`, `DELETE /contests/{id}/roles/{role}/users/{user_id}` | Grant or remove a scoped assignment with a reason. |
+| `GET /contests/{id}/scoreboard` | ACM views are `live`, `frozen` and `final`. Rows carry rank, display name, user ID, `solved_count`, `penalty_minutes` and cells. The cell field `alias` is the problem label. Hidden attempts use `frozen_attempts`. |
+
+Each contest supplies `current_user_roles` and `current_user_permissions` as arrays for this viewer in that round. The UI combines scoped permissions with ownership and global `contest.manage_all`. Managers control scoped roles. Managers and judges can rejudge. Participants and staff with read, manage or judge access may submit while the round runs, including during a freeze.
+
+An `attempted` cell indicates an unsuccessful attempt without a specific verdict. A `frozen` cell hides results. A 503 `contest.scoreboard_not_ready` means settlement is in progress. A 400 `invalid_cursor` invalidates the partial board. Retry begins from page one in both cases. Contest and submission lists use the API total and server paging. Arena activity uses the most recent visible submissions filtered by `contest_id` before paging. Rank movement is hidden when absent.

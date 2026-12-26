@@ -20,6 +20,7 @@ type ContestListItem = ContestSummary & {
 
 type ContestListProps = {
   contests: ContestListItem[];
+  total: number;
 };
 
 const statusView: Record<ContestStatus, { label: MessageKey; tone: React.ComponentProps<typeof StatusPill>["tone"]; phase: MessageKey }> = {
@@ -27,7 +28,7 @@ const statusView: Record<ContestStatus, { label: MessageKey; tone: React.Compone
   running: { label: "contests.status.running", tone: "accent", phase: "contests.phase.liveSubmissions" },
   frozen: { label: "contests.status.frozen", tone: "warning", phase: "contests.phase.scoreboardHidden" },
   ended: { label: "contests.status.ended", tone: "neutral", phase: "contests.phase.submissionsClosed" },
-  unsealed: { label: "contests.status.unsealed", tone: "success", phase: "contests.phase.finalRanksPublic" },
+  draft: { label: "contests.status.draft", tone: "success", phase: "contests.phase.draft" },
 };
 
 /**
@@ -48,7 +49,7 @@ const statusView: Record<ContestStatus, { label: MessageKey; tone: React.Compone
  *    进场是唯一的主操作，另外两个是查看入口，降为次级文字链接即可——
  *    三枚同样重的按钮并排，等于没有主次。
  */
-export function ContestList({ contests }: ContestListProps) {
+export function ContestList({ contests, total }: ContestListProps) {
   const { t } = useI18n();
   const featuredContest = contests.find((contest) => contest.status === "running" || contest.status === "frozen") ?? contests[0];
 
@@ -104,7 +105,7 @@ export function ContestList({ contests }: ContestListProps) {
       <Panel variant="flush">
         <PanelHeader
           title={t("contests.list.manifest")}
-          action={<span className="font-mono text-xs text-soj-muted">{t("contests.list.rounds", { count: contests.length })}</span>}
+          action={<span className="font-mono text-xs text-soj-muted">{t("contests.list.rounds", { count: total })}</span>}
         />
         <div className="grid">
           {contests.map((contest) => {
@@ -127,8 +128,8 @@ export function ContestList({ contests }: ContestListProps) {
                   <p className="mt-1.5 max-w-2xl text-xs leading-5 text-soj-muted">{t(status.phase)}</p>
                   <div className="mt-3 flex flex-wrap gap-1.5">
                     {contest.problems.slice(0, 4).map((problem) => (
-                      <Badge key={problem.alias} tone="neutral" size="sm">
-                        {problem.alias}
+                      <Badge key={problem.label} tone="neutral" size="sm">
+                        {problem.label}
                       </Badge>
                     ))}
                   </div>

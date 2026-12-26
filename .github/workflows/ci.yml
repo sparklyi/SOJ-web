@@ -96,15 +96,48 @@ jobs:
       - name: E2E tests
         # Split across runners rather than raising --workers: a runner's cores
         # are the bottleneck, so more workers only split the same CPU.
-        run: npm run test:e2e -- --shard=${{ matrix.shard }}/${{ strategy.job-total }}
-      - name: HTTP session renewal tests
-        if: matrix.shard == 1
-        run: npx playwright test -c playwright.http.config.ts tests/http/session-renewal-http.spec.ts
-      - name: HTTP problem pagination tests
+        run: npm run test:e2e -- --workers=2 --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+      - name: HTTP browser contracts
         if: matrix.shard == 1
         env:
           SOJ_HTTP_API_PORT: 3199
-        run: npx playwright test -c playwright.http.config.ts tests/http/problem-pagination-http.spec.ts
-      - name: HTTP user management tests
-        if: matrix.shard == 1
-        run: npx playwright test -c playwright.http.config.ts tests/http/user-management-http.spec.ts
+        # Authoring uses a real isolated SOJ stack. All other specs use local fixtures.
+        run: npm run test:e2e:http:fixtures
+
+  http-authoring:
+    name: HTTP authoring against SOJ main
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout web
+        uses: actions/checkout@v4
+        with:
+          path: SOJ-web
+          persist-credentials: false
+
+      - name: Checkout backend
+        uses: actions/checkout@v4
+        with:
+          repository: sparklyi/SOJ
+          ref: main
+          path: SOJ
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: SOJ-web/package-lock.json
+
+      - name: Install web and browser
+        working-directory: SOJ-web
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: Exercise the authoring API with an isolated test account
+        working-directory: SOJ-web
+        env:
+          SOJ_BACKEND_DIR: ${{ github.workspace }}/SOJ
+        run: npm run test:e2e:http

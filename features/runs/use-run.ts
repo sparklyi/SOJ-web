@@ -5,7 +5,7 @@ import type { RunSummary } from "@/lib/api/types";
 import { createBrowserApiClient } from "@/lib/api/client";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { isSubmissionTerminal } from "@/lib/domain/submission";
-import { isLanguageDisabledError } from "@/lib/api/errors";
+import { isLanguageDisabledError, isNotFoundError } from "@/lib/api/errors";
 import { pollToTerminal } from "@/lib/domain/poll";
 
 export const RUN_POLL_INTERVAL_MS = 1200;
@@ -70,6 +70,16 @@ export function useRun(options: UseRunOptions = {}): UseRunResult {
     };
   }, []);
 
+  const readResult = useCallback(async (id: number) => {
+    try {
+      return await createBrowserApiClient().runs.get(id);
+    } catch (error) {
+      // A 404 during creation may refer to the problem. Only a lookup can expire.
+      if (isNotFoundError(error)) throw new Error(t("runs.expired"));
+      throw error;
+    }
+  }, [t]);
+
   const settle = useCallback(
     async (created: RunSummary) => {
       const startedAt = Date.now();
@@ -78,7 +88,7 @@ export function useRun(options: UseRunOptions = {}): UseRunResult {
         deadlineMs,
         isAlive: () => aliveRef.current,
         isTerminal: (run) => isSubmissionTerminal(run.status),
-        read: (run) => createBrowserApiClient().runs.get(run.id),
+        read: (run) => readResult(run.id),
       });
       // 组件已卸载：不要 setState，也不要覆盖新一次运行的状态。
       if (outcome === null) return;
@@ -89,7 +99,7 @@ export function useRun(options: UseRunOptions = {}): UseRunResult {
       }
       setState({ status: "success", run: outcome.value });
     },
-    [deadlineMs, pollIntervalMs],
+    [deadlineMs, pollIntervalMs, readResult],
   );
 
   const run = useCallback(
@@ -117,7 +127,8 @@ export function useRun(options: UseRunOptions = {}): UseRunResult {
     const current = state.status === "stillRunning" ? state.run : null;
     if (!current) return;
     try {
-      const latest = await createBrowserApiClient().runs.get(current.id);
+      setState({ status: "pending" });
+      const latest = await readResult(current.id);
       await settle(latest);
     } catch (error) {
       if (!aliveRef.current) return;
@@ -126,7 +137,7 @@ export function useRun(options: UseRunOptions = {}): UseRunResult {
         message: error instanceof Error ? error.message : t("problems.runFailed"),
       });
     }
-  }, [settle, state, t]);
+  }, [readResult, settle, state, t]);
 
   const reset = useCallback(() => setState({ status: "idle" }), []);
 

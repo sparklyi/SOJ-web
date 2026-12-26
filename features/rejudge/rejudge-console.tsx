@@ -1,16 +1,20 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import { PermissionGate, rejudgeStatusMessageKey } from "@/components/auth/permission-gate";
 import { PageShell } from "@/components/layout/page-shell";
+import { useAuth } from "@/components/providers/auth-provider";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { StatusPill } from "@/components/soj/status-pill";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { createBrowserApiClient } from "@/lib/api/client";
+import { ApiError } from "@/lib/api/errors";
 import type { RejudgeBatch, RejudgeBatchDetail, RejudgeBatchStatus } from "@/lib/api/types";
-import { useContestJudgeAccess } from "@/lib/auth/contest-access";
+import { useContestAccess } from "@/lib/auth/contest-access";
+import { contestCapabilities } from "@/lib/domain/contest";
+import { parsePositiveId } from "@/lib/domain/id";
 import { cancelRejudgeBatch, createRejudgeBatch, getRejudgeBatch, listRejudgeBatches, type RejudgeTarget } from "./api";
 
 type ListState =
@@ -20,11 +24,11 @@ type ListState =
 
 type TargetKind = RejudgeTarget["kind"];
 
-/**
- * Global console. The backend now authorizes a global rejudge through
- * `submission.rejudge` alone, so that is the only capability this surface asks
- * the session for.
- */
+type DetailState =
+  | { batchId: number; status: "ready"; detail: RejudgeBatchDetail }
+  | { batchId: number; status: "denied" | "error" };
+
+/** The global list can include contests the operator cannot judge. */
 export function RejudgeConsole() {
   const { t } = useI18n();
 
@@ -46,22 +50,24 @@ export function RejudgeConsole() {
  */
 export function ContestRejudgeConsole({ contestId }: { contestId: number }) {
   const { t } = useI18n();
-  const access = useContestJudgeAccess(contestId);
+  const access = useContestAccess(contestId);
 
   return (
     <PageShell title={`${t("rejudge.title")} · #${contestId}`} description={t("rejudge.contestDescription")}>
-      <PermissionGate anyOf={["submission.rejudge"]} override={access.state}>
-        <RejudgeBoard contestId={contestId} />
+      <PermissionGate anyOf={["contest.manage_all"]} override={access.judge}>
+        <RejudgeBoard key={contestId} contestId={contestId} ended={access.ended} />
       </PermissionGate>
     </PageShell>
   );
 }
 
-function RejudgeBoard({ contestId }: { contestId?: number }) {
+function RejudgeBoard({ contestId, ended }: { contestId?: number; ended?: boolean }) {
   const { t } = useI18n();
+  const { user } = useAuth();
   const [state, setState] = useState<ListState>({ status: "loading" });
+  const [reloadToken, setReloadToken] = useState(0);
   const [selectedId, setSelectedId] = useState<number | null>(null);
-  const [detailState, setDetailState] = useState<{ batchId: number; detail: RejudgeBatchDetail } | null>(null);
+  const [detailState, setDetailState] = useState<DetailState | null>(null);
   const [targetKind, setTargetKind] = useState<TargetKind>("problem");
   const [targetValue, setTargetValue] = useState("");
   const [reason, setReason] = useState("");
@@ -73,24 +79,20 @@ function RejudgeBoard({ contestId }: { contestId?: number }) {
   // editable and the list is filtered server-side.
   const fixedKind: TargetKind = contestId === undefined ? targetKind : "contest";
   const fixedTarget = contestId === undefined ? targetValue : String(contestId);
-  // Memoized so the load effects below do not restart on every render.
-  const filter = useMemo(() => (contestId === undefined ? {} : { contestId }), [contestId]);
 
-  const loadBatches = useCallback(async () => {
-    try {
-      const result = await listRejudgeBatches(filter, createBrowserApiClient());
-      setState({ status: "ready", batches: result.items });
-      setSelectedId((current) => (current && result.items.some((batch) => batch.id === current) ? current : (result.items[0]?.id ?? null)));
-    } catch (cause) {
-      setState({ status: "error", message: cause instanceof Error ? cause.message : t("rejudge.failed") });
-    }
-  }, [filter, t]);
+  function refreshAfterWrite(batchId: number) {
+    setCancelReason("");
+    setDetailState(null);
+    setSelectedId(batchId);
+    setReloadToken((token) => token + 1);
+  }
 
   useEffect(() => {
     let active = true;
 
     async function start() {
       try {
+        const filter = contestId === undefined ? {} : { contestId };
         const result = await listRejudgeBatches(filter, createBrowserApiClient());
         if (!active) return;
         setState({ status: "ready", batches: result.items });
@@ -105,46 +107,36 @@ function RejudgeBoard({ contestId }: { contestId?: number }) {
     return () => {
       active = false;
     };
-  }, [filter, t]);
-
-  const refreshDetail = useCallback(
-    async (id: number) => {
-      try {
-        setDetailState({ batchId: id, detail: await getRejudgeBatch(id, createBrowserApiClient()) });
-      } catch {
-        setDetailState(null);
-      }
-    },
-    [],
-  );
+  }, [contestId, reloadToken, t]);
 
   useEffect(() => {
     if (selectedId === null) return;
-
     const batchId = selectedId;
     let active = true;
 
     getRejudgeBatch(batchId, createBrowserApiClient())
       .then((detail) => {
-        if (active) setDetailState({ batchId, detail });
+        if (active) setDetailState({ batchId, status: "ready", detail });
       })
-      .catch(() => {
-        if (active) setDetailState(null);
+      .catch((cause) => {
+        if (active) setDetailState({ batchId, status: cause instanceof ApiError && cause.status === 403 ? "denied" : "error" });
       });
 
     return () => {
       active = false;
     };
-  }, [selectedId]);
+  }, [selectedId, reloadToken]);
 
-  // The detail panel is keyed by batch so a response for a previous selection is
-  // never rendered against the current one.
-  const detail = detailState && detailState.batchId === selectedId ? detailState.detail : null;
+  // The detail and cancel endpoints enforce the same target-specific permission.
+  const current = detailState?.batchId === selectedId ? detailState : null;
+  const detail = current?.status === "ready" ? current.detail : null;
+  const cancelable = detail && !detail.batch.canceledAt && (detail.batch.status === "queued" || detail.batch.status === "running");
 
   async function handleCreate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const parsed = Number.parseInt(fixedTarget, 10);
-    if (!Number.isFinite(parsed) || parsed <= 0) {
+    if (pending || ended === false) return;
+    const parsed = parsePositiveId(fixedTarget);
+    if (parsed === null) {
       setFeedback({ tone: "danger", message: t("rejudge.needTarget") });
       return;
     }
@@ -156,22 +148,34 @@ function RejudgeBoard({ contestId }: { contestId?: number }) {
     setPending("create");
     setFeedback(null);
     try {
+      const client = createBrowserApiClient();
+      if (fixedKind === "contest") {
+        const contest = await client.contests.get(parsed);
+        if (contest.id !== parsed || !contestCapabilities(contest, user).judge) {
+          setFeedback({ tone: "danger", message: t("rejudge.contestDenied") });
+          return;
+        }
+        if (contest.status !== "ended") {
+          setFeedback({ tone: "danger", message: t("rejudge.waitForEnd") });
+          return;
+        }
+      }
       const target: RejudgeTarget = fixedKind === "problem" ? { kind: "problem", problemId: parsed } : { kind: "contest", contestId: parsed };
-      const batch = await createRejudgeBatch(target, reason.trim(), createBrowserApiClient());
+      const batch = await createRejudgeBatch(target, reason.trim(), client);
       setReason("");
       setTargetValue("");
       setFeedback({ tone: "success", message: t("rejudge.created") });
-      setSelectedId(batch.id);
-      await loadBatches();
+      refreshAfterWrite(batch.id);
     } catch (cause) {
-      setFeedback({ tone: "danger", message: cause instanceof Error ? cause.message : t("rejudge.failed") });
+      const denied = fixedKind === "contest" && cause instanceof ApiError && cause.status === 403;
+      setFeedback({ tone: "danger", message: denied ? t("rejudge.contestDenied") : cause instanceof Error ? cause.message : t("rejudge.failed") });
     } finally {
       setPending(null);
     }
   }
 
   async function handleCancel() {
-    if (selectedId === null) return;
+    if (selectedId === null || !cancelable || pending) return;
     if (!cancelReason.trim()) {
       setFeedback({ tone: "danger", message: t("rejudge.needReason") });
       return;
@@ -180,18 +184,18 @@ function RejudgeBoard({ contestId }: { contestId?: number }) {
     setFeedback(null);
     try {
       await cancelRejudgeBatch(selectedId, cancelReason.trim(), createBrowserApiClient());
-      setCancelReason("");
       setFeedback({ tone: "success", message: t("rejudge.canceled") });
-      await loadBatches();
-      await refreshDetail(selectedId);
+      refreshAfterWrite(selectedId);
     } catch (cause) {
+      if (cause instanceof ApiError && cause.status === 403) {
+        setDetailState({ batchId: selectedId, status: "denied" });
+        return;
+      }
       setFeedback({ tone: "danger", message: cause instanceof Error ? cause.message : t("rejudge.failed") });
     } finally {
       setPending(null);
     }
   }
-
-  const cancelable = detail ? detail.batch.status === "queued" || detail.batch.status === "running" : false;
 
   return (
     <div className="grid gap-6">
@@ -206,7 +210,7 @@ function RejudgeBoard({ contestId }: { contestId?: number }) {
                 <span className="text-sm font-medium text-soj-text">{t("rejudge.target")}</span>
                 {/* 原生 <select> 的选项面板归系统渲染，深色页面上会弹出一块白底。
                     全站下拉一律走共享 Select。 */}
-                <Select value={targetKind} onValueChange={(value) => setTargetKind(value as TargetKind)}>
+                <Select value={targetKind} disabled={pending === "create"} onValueChange={(value) => setTargetKind(value as TargetKind)}>
                   <SelectTrigger className="w-full" aria-label={t("rejudge.target")}>
                     <SelectValue />
                   </SelectTrigger>
@@ -218,6 +222,7 @@ function RejudgeBoard({ contestId }: { contestId?: number }) {
               </div>
               <Input
                 name="rejudge-target"
+                disabled={pending === "create"}
                 label={targetKind === "problem" ? t("rejudge.targetProblem") : t("rejudge.targetContest")}
                 value={targetValue}
                 onChange={(event) => setTargetValue(event.target.value)}
@@ -232,6 +237,8 @@ function RejudgeBoard({ contestId }: { contestId?: number }) {
           )}
           <Input
             name="rejudge-reason"
+            disabled={pending === "create"}
+            maxLength={500}
             className="sm:col-span-2"
             label={t("rejudge.reason")}
             value={reason}
@@ -240,7 +247,8 @@ function RejudgeBoard({ contestId }: { contestId?: number }) {
           />
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          <Button type="submit" loading={pending === "create"}>
+          {ended === false ? <p className="text-sm text-soj-muted">{t("rejudge.waitForEnd")}</p> : null}
+          <Button type="submit" disabled={ended === false || pending !== null} loading={pending === "create"}>
             {t("rejudge.create")}
           </Button>
           {feedback ? (
@@ -261,7 +269,14 @@ function RejudgeBoard({ contestId }: { contestId?: number }) {
                 <li key={batch.id}>
                   <button
                     type="button"
-                    onClick={() => setSelectedId(batch.id)}
+                    disabled={pending === "cancel"}
+                    onClick={() => {
+                      if (batch.id !== selectedId) {
+                        setCancelReason("");
+                        setDetailState(null);
+                        setSelectedId(batch.id);
+                      }
+                    }}
                     className={
                       batch.id === selectedId
                         ? "w-full rounded-soj-md border border-soj-accent/60 bg-soj-accent/10 px-3 py-2 text-left"
@@ -272,7 +287,7 @@ function RejudgeBoard({ contestId }: { contestId?: number }) {
                       <span className="font-mono text-xs text-soj-muted">#{batch.id}</span>
                       <StatusPill tone={rejudgeTone(batch.status)}>{t(rejudgeStatusMessageKey(batch.status))}</StatusPill>
                     </span>
-                    <span className="mt-1 block truncate text-sm text-soj-text">{batch.reason}</span>
+                    <span className="mt-1 block truncate text-sm text-soj-text">{batch.requestReason}</span>
                     <span className="mt-1 block font-mono text-xs text-soj-muted">
                       {batch.problemId ? `${t("rejudge.targetProblem")} ${batch.problemId}` : `${t("rejudge.targetContest")} ${batch.contestId}`}
                     </span>
@@ -290,7 +305,7 @@ function RejudgeBoard({ contestId }: { contestId?: number }) {
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0">
                     <h2 className="font-mono text-sm text-soj-muted">#{detail.batch.id}</h2>
-                    <p className="mt-1 text-sm leading-6 text-soj-text">{detail.batch.reason}</p>
+                    <p className="mt-1 text-sm leading-6 text-soj-text">{detail.batch.requestReason}</p>
                   </div>
                   <StatusPill tone={rejudgeTone(detail.batch.status)}>{t(rejudgeStatusMessageKey(detail.batch.status))}</StatusPill>
                 </div>
@@ -298,13 +313,19 @@ function RejudgeBoard({ contestId }: { contestId?: number }) {
                   <Metric label={t("rejudge.progress", { completed: detail.batch.completedCount, total: detail.batch.totalCount })} />
                   <Metric label={`${t("rejudgeStatus.failed")} ${detail.batch.failedCount}`} />
                   <Metric label={`${t("rejudgeStatus.canceled")} ${detail.batch.canceledCount}`} />
-                  <Metric label={`${t("roles.userId")} ${detail.batch.requestedBy}`} />
+                  <Metric label={`${t("roles.userId")} ${detail.batch.requestedByUserId}`} />
                 </div>
-                {detail.batch.errorMessage ? <p className="mt-3 text-sm text-soj-danger">{detail.batch.errorMessage}</p> : null}
+                <p className="mt-3 text-sm text-soj-muted">{t("rejudge.requested")} {new Date(detail.batch.requestedAt).toLocaleString()}</p>
+                {detail.batch.canceledAt ? (
+                  <p className="mt-2 text-sm text-soj-muted">
+                    {t("rejudge.cancelPrompt")} · #{detail.batch.canceledByUserId} · {new Date(detail.batch.canceledAt).toLocaleString()} · {detail.batch.cancelReason}
+                  </p>
+                ) : null}
                 {cancelable ? (
                   <div className="mt-5 grid gap-3 border-t border-soj-line/70 pt-5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
                     <Input
                       name="rejudge-cancel-reason"
+                      maxLength={500}
                       label={t("rejudge.cancelPrompt")}
                       value={cancelReason}
                       onChange={(event) => setCancelReason(event.target.value)}
@@ -312,7 +333,7 @@ function RejudgeBoard({ contestId }: { contestId?: number }) {
                     {/* 这是一个**次级**动作：页面的主操作是「创建批次」（扁平银）。
                         整页唯一的一抹红如果是这枚按钮，权重就压过了主操作。
                         红色只保留 hue，尺寸降一档。 */}
-                    <Button type="button" variant="danger" size="sm" loading={pending === "cancel"} onClick={() => void handleCancel()}>
+                    <Button type="button" variant="danger" size="sm" disabled={pending !== null} loading={pending === "cancel"} onClick={() => void handleCancel()}>
                       {t("rejudge.cancel")}
                     </Button>
                   </div>
@@ -329,20 +350,20 @@ function RejudgeBoard({ contestId }: { contestId?: number }) {
                       <thead>
                         <tr className="text-left text-xs uppercase tracking-wide text-soj-muted">
                           <th className="border-b border-soj-line/70 py-2 pr-4 font-normal">{t("rejudge.submission")}</th>
-                          <th className="border-b border-soj-line/70 py-2 pr-4 font-normal">{t("rejudge.task")}</th>
+                          <th className="border-b border-soj-line/70 py-2 pr-4 font-normal">{t("rejudge.attempt")}</th>
                           <th className="border-b border-soj-line/70 py-2 pr-4 font-normal">{t("home.status")}</th>
-                          <th className="border-b border-soj-line/70 py-2 font-normal">{t("rejudge.error")}</th>
+                          <th className="border-b border-soj-line/70 py-2 font-normal">{t("rejudge.updated")}</th>
                         </tr>
                       </thead>
                       <tbody>
                         {detail.items.map((item) => (
-                          <tr key={item.id}>
+                          <tr key={item.attemptId}>
                             <td className="border-b border-soj-line/40 py-2 pr-4 font-mono text-soj-text">#{item.submissionId}</td>
-                            <td className="border-b border-soj-line/40 py-2 pr-4 font-mono text-soj-muted">{item.taskId ?? "—"}</td>
+                            <td className="border-b border-soj-line/40 py-2 pr-4 font-mono text-soj-muted">{item.attemptId}</td>
                             <td className="border-b border-soj-line/40 py-2 pr-4">
                               <StatusPill tone={rejudgeTone(item.status)}>{t(rejudgeStatusMessageKey(item.status))}</StatusPill>
                             </td>
-                            <td className="border-b border-soj-line/40 py-2 text-soj-muted">{item.errorMessage ?? "—"}</td>
+                            <td className="border-b border-soj-line/40 py-2 text-soj-muted">{new Date(item.updatedAt).toLocaleString()}</td>
                           </tr>
                         ))}
                       </tbody>
@@ -351,11 +372,15 @@ function RejudgeBoard({ contestId }: { contestId?: number }) {
                 )}
               </div>
             </>
-          ) : (
+          ) : selectedId !== null ? (
             <div className="rounded-soj-lg border border-soj-line/70 bg-soj-surface/50 px-6 py-10 text-center text-sm text-soj-muted">
-              {t("rejudge.batchesEmpty")}
+              {current ? (
+                <p role="alert" className="text-soj-danger">
+                  {current.status === "denied" ? t("rejudge.detailDenied") : t("rejudge.detailFailed")}
+                </p>
+              ) : <p role="status">{t("status.pending")}</p>}
             </div>
-          )}
+          ) : null}
         </section>
       </div>
     </div>

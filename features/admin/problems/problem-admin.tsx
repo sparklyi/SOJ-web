@@ -34,7 +34,7 @@ type FilterState = {
 
 const emptyFilter: FilterState = { keyword: "", status: "all", owner: "", visibility: "all", tag: "" };
 
-const publicationStatuses: ProblemPublicationStatus[] = ["draft", "in_review", "changes_requested", "published", "archived"];
+const publicationStatuses: ProblemPublicationStatus[] = ["draft", "in_review", "changes_requested", "published"];
 const visibilities: ProblemVisibility[] = ["public", "private", "contest_only"];
 
 export function ProblemAdmin() {
@@ -74,7 +74,7 @@ function ProblemBoard() {
             status: applied.status === "all" ? undefined : applied.status,
             owner: applied.owner.trim() || undefined,
             visibility: applied.visibility === "all" ? undefined : applied.visibility,
-            tag: applied.tag.trim() || undefined,
+            tagId: applied.tag ? Number(applied.tag) : undefined,
             page,
             pageSize,
           },
@@ -107,7 +107,7 @@ function ProblemBoard() {
     setPendingId(problem.id);
     setFeedback(null);
     try {
-      if (problem.publicationStatus === "archived") {
+      if (problem.deletedAt) {
         await restoreAdminProblem(problem.id, createBrowserApiClient());
         setFeedback({ tone: "success", message: t("admin.problems.restored") });
       } else {
@@ -178,7 +178,7 @@ function ProblemBoard() {
         </div>
         <div className="flex items-end gap-2">
           <Input
-            name="admin-problem-tag"
+            name="admin-problem-tag" type="number" min={1} step={1}
             label={t("admin.problems.tag")}
             value={draft.tag}
             onChange={(event) => setDraft((current) => ({ ...current, tag: event.target.value }))}
@@ -225,7 +225,7 @@ function ProblemBoard() {
                 <TableCell>
                   <span className="text-sm text-soj-text">{problem.title}</span>
                   <span className="mt-0.5 block font-mono text-xs text-soj-faint">
-                    #{problem.id} · {problem.slug}
+                    #{problem.id} · {problem.tags.map((tag) => `${tag.name} (#${tag.id})`).join(", ")}
                   </span>
                 </TableCell>
                 <TableCell className="font-mono text-xs text-soj-muted">#{problem.ownerUserId}</TableCell>
@@ -233,17 +233,18 @@ function ProblemBoard() {
                   <StatusPill tone={publicationTone(problem.publicationStatus)}>
                     {t(publicationStatusKey(problem.publicationStatus))}
                   </StatusPill>
+                  {problem.deletedAt ? <StatusPill tone="danger">{t("admin.problems.deleted")}</StatusPill> : null}
                 </TableCell>
                 <TableCell className="text-xs text-soj-muted">{t(visibilityKey(problem.visibility))}</TableCell>
                 <TableCell className="text-right">
                   <Button
                     type="button"
-                    variant={problem.publicationStatus === "archived" ? "solid" : "danger"}
+                    variant={problem.deletedAt ? "solid" : "danger"}
                     size="sm"
                     loading={pendingId === problem.id}
                     onClick={() => void toggleArchive(problem)}
                   >
-                    {problem.publicationStatus === "archived" ? t("admin.problems.restore") : t("admin.problems.archive")}
+                    {problem.deletedAt ? t("admin.problems.restore") : t("admin.problems.archive")}
                   </Button>
                 </TableCell>
               </TableRow>
@@ -282,8 +283,6 @@ function publicationStatusKey(status: ProblemPublicationStatus): MessageKey {
       return "authoring.publicationStatus.changesRequested";
     case "published":
       return "authoring.publicationStatus.published";
-    case "archived":
-      return "authoring.publicationStatus.archived";
   }
 }
 
@@ -305,8 +304,6 @@ function publicationTone(status: ProblemPublicationStatus) {
     case "in_review":
     case "changes_requested":
       return "warning" as const;
-    case "archived":
-      return "danger" as const;
     default:
       return "neutral" as const;
   }

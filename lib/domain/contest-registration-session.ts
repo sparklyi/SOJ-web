@@ -25,12 +25,13 @@ export function isContestRegistered(store: ContestRegistrationStore, userKey: Co
   return readContestRegistrations(store, key).has(contestId);
 }
 
-export function markContestRegistered(store: ContestRegistrationStore, userKey: ContestRegistrationUserKey, contestId: number): void {
+export function markContestRegistered(store: ContestRegistrationStore, userKey: ContestRegistrationUserKey, contestId: number, registered = true): void {
   const key = normalizeUserKey(userKey);
   if (!key) return;
   const registrationsByUser = readContestRegistrationMap(store);
   const registrations = new Set(registrationsByUser[key] ?? []);
-  registrations.add(contestId);
+  if (registered) registrations.add(contestId);
+  else registrations.delete(contestId);
   registrationsByUser[key] = [...registrations];
   store.setItem(contestRegistrationStorageKey, JSON.stringify(registrationsByUser));
   dispatchContestRegistrationChange();

@@ -11,7 +11,7 @@ async function fixture(page: Page, options: { failProfileOnce?: boolean; permiss
   const patches: Array<{ id: number; body: Record<string, unknown> }> = [];
   let failProfile = options.failProfileOnce;
   await page.addInitScript(() => {
-    window.localStorage.setItem("soj.session", JSON.stringify({ accessToken: "fixture-access", refreshToken: "fixture-refresh", user: { id: 7, handle: "lin-chen", displayName: "lin-chen", roles: ["user", "admin"], permissions: ["user.manage"] }, expiresAt: "2099-01-01T00:00:00Z" }));
+    window.localStorage.setItem("soj.session", JSON.stringify({ accessToken: "fixture-access", user: { id: 7, handle: "lin-chen", displayName: "lin-chen", roles: ["user", "admin"], permissions: ["user.manage"] }, expiresAt: "2099-01-01T00:00:00Z" }));
   });
   await page.route("**/api/v1/**", async (route) => {
     expect(route.request().headers().authorization).toBe("Bearer fixture-access");
@@ -26,7 +26,8 @@ async function fixture(page: Page, options: { failProfileOnce?: boolean; permiss
       const keyword = url.searchParams.get("keyword")?.toLowerCase();
       if (keyword) items = items.filter((user) => `${user.username} ${user.email}`.toLowerCase().includes(keyword));
       if (url.searchParams.has("status")) items = items.filter((user) => user.status === url.searchParams.get("status"));
-      await route.fulfill({ json: { data: { items, total: items.length }, error: null } });
+      const available_roles = permissions.includes("role.grant") ? [{ code: "custom_author", display_name: "Custom author" }] : [];
+      await route.fulfill({ json: { data: { items, total: items.length, available_roles }, error: null } });
       return;
     }
     const match = path.match(/^\/api\/v1\/admin\/users\/(\d+)$/);
@@ -142,4 +143,19 @@ test("renaming a filtered user closes the dialog and resetting filters does not 
   await page.getByRole("button", { name: "Reset", exact: true }).click();
   await expect(page.getByText("new-author", { exact: true })).toBeVisible();
   await expect(dialog).toHaveCount(0);
+});
+
+test("custom grant options come from the user page without permission matrix access", async ({ page }) => {
+  await fixture(page, { permissions: ["user.manage", "role.grant"] });
+  let matrixRequests = 0;
+  await page.route("**/api/v1/admin/roles", (route) => {
+    matrixRequests++;
+    return route.abort();
+  });
+  await page.goto("/en/admin/users");
+  await page.getByRole("row").filter({ hasText: "aya@example.com" }).getByRole("button", { name: "Manage user" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByText("Custom author", { exact: true })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Grant" })).toHaveCount(1);
+  expect(matrixRequests).toBe(0);
 });

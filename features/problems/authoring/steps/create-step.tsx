@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useI18n } from "@/components/providers/i18n-provider";
-import type { ProblemCreateInput, ProblemDifficulty } from "@/lib/api/types";
+import type { ProblemCreateInput, ProblemDifficulty, ProblemVisibility } from "@/lib/api/types";
 
 const difficultyOptions: ProblemDifficulty[] = ["easy", "medium", "hard"];
 
@@ -16,7 +16,7 @@ type CreateStepProps = {
 
 /**
  * ① 建题。默认只发 `{title}`，服务端回落到平台默认值；展开高级设置后才把
- * 难度/标签/时间/内存一并发出去。slug 由服务端生成，界面不再有 slug 输入。
+ * 难度/标签/时间/内存一并发出去。
  */
 export function CreateStep({ busy, onCreate }: CreateStepProps) {
   const { t } = useI18n();
@@ -24,6 +24,7 @@ export function CreateStep({ busy, onCreate }: CreateStepProps) {
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [advanced, setAdvanced] = useState({
     difficulty: "medium" as ProblemDifficulty,
+    visibility: "private" as ProblemVisibility,
     tags: "",
     timeLimitMs: "1000",
     memoryLimitKb: "262144",
@@ -34,6 +35,7 @@ export function CreateStep({ busy, onCreate }: CreateStepProps) {
     const input: ProblemCreateInput = { title: title.trim() };
     if (advancedOpen) {
       input.difficulty = advanced.difficulty;
+      input.visibility = advanced.visibility;
       input.tags = advanced.tags.split(",").map((tag) => tag.trim()).filter(Boolean);
       input.timeLimitMs = Number(advanced.timeLimitMs);
       input.memoryLimitKb = Number(advanced.memoryLimitKb);
@@ -49,7 +51,7 @@ export function CreateStep({ busy, onCreate }: CreateStepProps) {
         <p className="mt-1 text-sm leading-6 text-soj-muted">{t("authoring.create.description")}</p>
       </div>
 
-      <Input id="create-problem-title" label={t("authoring.titleLabel")} required value={title} onChange={(event) => setTitle(event.target.value)} />
+      <Input id="create-problem-title" maxLength={255} label={t("authoring.titleLabel")} required value={title} onChange={(event) => setTitle(event.target.value)} />
 
       <details className="grid gap-3" open={advancedOpen} onToggle={(event) => setAdvancedOpen((event.target as HTMLDetailsElement).open)}>
         <summary className="cursor-pointer text-sm font-medium text-soj-text">{t("authoring.advancedSettings")}</summary>
@@ -67,6 +69,19 @@ export function CreateStep({ busy, onCreate }: CreateStepProps) {
                     {t(`problems.difficulty.${option}` as "problems.difficulty.easy")}
                   </SelectItem>
                 ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="grid gap-2 text-sm font-medium text-soj-text">
+            <span>{t("authoring.visibility")}</span>
+            <Select value={advanced.visibility} onValueChange={(visibility) => setAdvanced((current) => ({ ...current, visibility: visibility as ProblemVisibility }))}>
+              <SelectTrigger className="w-full" aria-label={t("authoring.visibility")}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="private">{t("authoring.visibility.private")}</SelectItem>
+                <SelectItem value="public">{t("authoring.visibility.public")}</SelectItem>
+                <SelectItem value="contest_only">{t("authoring.visibility.contestOnly")}</SelectItem>
               </SelectContent>
             </Select>
           </div>

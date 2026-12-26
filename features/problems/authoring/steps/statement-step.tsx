@@ -26,22 +26,19 @@ export function StatementStep({ statement, busy, onSave }: StatementStepProps) {
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const samples = form.samples.filter((sample) => sample.input.trim() || sample.output.trim());
+    const samples = form.samples.filter((sample) => sample.input.trim() || sample.output.trim() || sample.explanation.trim());
     if (samples.some((sample) => !sample.input.trim() || !sample.output.trim())) {
       setError(t("authoring.sampleIncomplete"));
       return;
     }
     setError("");
     void onSave({
-      description: form.description,
-      inputDescription: form.inputDescription,
-      outputDescription: form.outputDescription,
+      content: form.content,
       samples: samples.map((sample) => ({
         input: sample.input,
         output: sample.output,
         ...(sample.explanation.trim() ? { explanation: sample.explanation } : {}),
       })),
-      hint: form.hint,
       source: form.source,
     });
   }
@@ -58,11 +55,7 @@ export function StatementStep({ statement, busy, onSave }: StatementStepProps) {
           <h2 className="mt-2 text-xl font-semibold text-soj-text">{t("authoring.statement.heading")}</h2>
         </div>
 
-        <Textarea id="statement-description" className="min-h-48" label={t("authoring.description")} required value={form.description} onChange={(event) => setForm((current) => ({ ...current, description: event.target.value }))} />
-        <div className="grid gap-4 md:grid-cols-2">
-          <Textarea id="statement-input-description" label={t("authoring.inputDescription")} value={form.inputDescription} onChange={(event) => setForm((current) => ({ ...current, inputDescription: event.target.value }))} />
-          <Textarea id="statement-output-description" label={t("authoring.outputDescription")} value={form.outputDescription} onChange={(event) => setForm((current) => ({ ...current, outputDescription: event.target.value }))} />
-        </div>
+        <Textarea id="statement-content" className="min-h-72" label={t("authoring.content")} placeholder={t("authoring.contentHint")} value={form.content} onChange={(event) => setForm((current) => ({ ...current, content: event.target.value }))} />
 
         <section className="grid gap-3 border-t border-soj-line/55 pt-4" aria-label={t("authoring.samples")}>
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -92,10 +85,7 @@ export function StatementStep({ statement, busy, onSave }: StatementStepProps) {
           ))}
         </section>
 
-        <div className="grid gap-4 md:grid-cols-2">
-          <Input id="statement-source" label={t("authoring.source")} value={form.source} onChange={(event) => setForm((current) => ({ ...current, source: event.target.value }))} />
-          <Input id="statement-hint" label={t("authoring.hint")} value={form.hint} onChange={(event) => setForm((current) => ({ ...current, hint: event.target.value }))} />
-        </div>
+        <Input id="statement-source" maxLength={255} label={t("authoring.source")} value={form.source} onChange={(event) => setForm((current) => ({ ...current, source: event.target.value }))} />
 
         {error ? <p className="text-sm text-soj-danger" role="alert">{error}</p> : null}
         <div>
@@ -113,11 +103,8 @@ function emptySample(): SampleDraft {
 
 function statementForm(statement?: AuthoringStatement) {
   return {
-    description: statement?.description ?? "",
-    inputDescription: statement?.inputDescription ?? "",
-    outputDescription: statement?.outputDescription ?? "",
+    content: statement?.content ?? "",
     samples: statement ? statement.samples.map((sample) => ({ input: sample.input, output: sample.output, explanation: sample.explanation ?? "" })) : [emptySample()],
-    hint: statement?.hint ?? "",
     source: statement?.source ?? "",
   };
 }

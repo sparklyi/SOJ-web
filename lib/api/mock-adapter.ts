@@ -1,3 +1,7 @@
+import { isSubmissionTerminal, sortSubmissionsByNewest } from "@/lib/domain/submission";
+import { canSubmit, contestCapabilities } from "@/lib/domain/contest";
+import { isContestRegistered, markContestRegistered } from "@/lib/domain/contest-registration-session";
+import { buildProblem, mockTags } from "@/lib/mock/builders";
 import { ApiError, notFound } from "./errors";
 import { matchesProblemFilter, normalizeProblemFilter } from "@/lib/domain/problem";
 import { createMockSession } from "@/lib/auth/session";
@@ -18,13 +22,14 @@ import {
   mockSubmissions,
   mockUser,
 } from "@/lib/mock/fixtures";
-import { roles, type ContestRole, type GlobalRole, type Permission, type Role } from "@/lib/auth/permissions";
-import { lockedRoles, permissionCatalog, permissionsForRole, roleScope } from "@/lib/mock/role-permissions";
+import type { GlobalRole, Permission, Role } from "@/lib/auth/permissions";
+import { contestRoles, globalRoles, lockedRoles, permissionCatalog, permissionsForRole, roles, roleScope } from "@/lib/mock/role-permissions";
 import { deriveAuthoringFlow } from "@/features/problems/authoring/flow";
 import type {
   AdminContest,
   AdminContestFilter,
   AdminContestInput,
+  AdminContestUpdate,
   AdminLanguageUpdateInput,
   AdminProblemFilter,
   AdminUser,
@@ -41,7 +46,7 @@ import type {
   CurrentUser,
   GlobalRoleAssignment,
   JudgeLanguage,
-  ProblemCheckRun,
+  ProblemDetail,
   ProblemReviewEvent,
   RejudgeBatch,
   RejudgeBatchItem,
@@ -56,50 +61,58 @@ type MockAdapterOptions = {
 };
 
 const createdSubmissions: SubmissionSummary[] = [];
+const submissionOwners = new Map(mockSubmissions.map((submission) => [submission.id, mockUser.id]));
 // Source lives with the submission in the mock so the detail page's source view
-// has something real to show, mirroring the backend's artifact store.
-const createdSubmissionSources = new Map<number, string>();
-const createdRuns: RunSummary[] = [];
+// has something real to show, mirroring the submission row.
+const createdSubmissionSources = new Map<number, { sourceCode: string; languageId: number }>();
+const createdRuns = new Map<number, { result: RunSummary; owner: number; expiresAt: number }>();
+const mockRunLifetimeMs = 10 * 60_000;
 let nextSubmissionId = 10_000;
 let nextRunId = 20_000;
 let nextProblemId = 30_000;
 let nextTestcaseSetId = 40_000;
-let nextCheckId = 50_000;
 let nextReviewEventId = 60_000;
 let nextContestRoleId = 70_000;
 let nextRejudgeBatchId = 80_000;
+let nextAttemptId = 120_000;
 let nextRoleAssignmentId = 90_000;
 let nextAuditEventId = 100_000;
 let nextContestId = 110_000;
 
-const authoredProblems: AuthoringProblem[] = mockProblems.slice(0, 3).map((problem) => ({
+// Keep the public catalog, review queue, authoring and administration on the same records.
+const problemSeeds = [
+  ...mockProblems,
+  ...mockProblemsAwaitingReview,
+  buildProblem({ id: 11, title: "Draft problem" }),
+  buildProblem({ id: 12, title: "Archived problem" }),
+];
+const authoredProblems: AuthoringProblem[] = problemSeeds.map((problem) => ({
   id: problem.id,
   title: problem.title,
-  slug: problem.slug,
   difficulty: problem.difficulty,
-  visibility: "public",
-  publicationStatus: mockProblemsAwaitingReview.includes(problem.title) ? "in_review" : "published",
+  visibility: problem.id === 11 ? "private" : "public",
+  publicationStatus: mockProblemsAwaitingReview.includes(problem) ? "in_review" : problem.id === 11 ? "draft" : "published",
+  deletedAt: problem.id === 12 ? new Date().toISOString() : undefined,
   tags: problem.tags,
   timeLimitMs: problem.timeLimitMs,
   memoryLimitKb: problem.memoryLimitKb,
-  ownerUserId: mockUser.id,
+  ownerUserId: problem.id === 1 || mockProblemsAwaitingReview.includes(problem) ? mockUser.id : 12,
   createdAt: new Date().toISOString(),
   updatedAt: new Date().toISOString(),
 }));
 
 const authoringStatements = new Map<number, AuthoringStatement>();
 const authoringTestcaseSets = new Map<number, AuthoringTestcaseSet>();
-const authoringChecks = new Map<number, ProblemCheckRun>();
 const reviewEvents = new Map<number, ProblemReviewEvent[]>();
 const contestRoleAssignments: ContestRoleAssignment[] = [...mockContestRoleAssignments];
+const deletedUserStatuses = new Map<number, AdminUser["status"]>();
 const adminUsers: AdminUser[] = mockAdminUsers.map((user) => ({ ...user, roles: [...user.roles] }));
 const adminContests: AdminContest[] = mockAdminContests.map((contest) => ({ ...contest, problems: [...contest.problems] }));
 const judgeLanguages: JudgeLanguage[] = mockLanguages.map((language) => ({ ...language }));
 const auditEvents: AuditEvent[] = mockAuditEvents.map((event) => ({ ...event }));
 
 /**
- * Phase-2 role→permission state. `admin`/`root` are locked and always report
- * the whole directory; every other role starts from the seeded defaults in
+ * Phase-2 role→permission state. `admin`/`root` have locked global permissions; every other role starts from the seeded defaults in
  * `lib/mock/role-permissions.ts` and is replaced wholesale by an update.
  */
 const rolePermissionState = new Map<Role, Permission[]>();
@@ -107,26 +120,6 @@ for (const role of roles) {
   rolePermissionState.set(role, permissionsForRole(role));
 }
 
-// The admin problem list spans every seeded problem, not just the authoring
-// console's three. The first entries stay shared with `authoredProblems` so an
-// archive here is visible in the authoring console too.
-const adminProblems: AuthoringProblem[] = [
-  ...authoredProblems,
-  ...mockProblems.slice(authoredProblems.length).map((problem, index) => ({
-    id: problem.id,
-    title: problem.title,
-    slug: problem.slug,
-    difficulty: problem.difficulty,
-    visibility: index % 4 === 0 ? ("private" as const) : ("public" as const),
-    publicationStatus: (index % 4 === 1 ? "draft" : index % 4 === 2 ? "archived" : "published") as AuthoringProblem["publicationStatus"],
-    tags: problem.tags,
-    timeLimitMs: problem.timeLimitMs,
-    memoryLimitKb: problem.memoryLimitKb,
-    ownerUserId: mockAdminUsers[(index + 1) % mockAdminUsers.length].id,
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
-  })),
-];
 const rejudgeBatches: RejudgeBatch[] = mockRejudgeBatches.map((batch) => ({ ...batch }));
 const rejudgeBatchItems = new Map<number, RejudgeBatchItem[]>();
 
@@ -138,40 +131,27 @@ for (const item of mockRejudgeBatchItems) {
   rejudgeBatchItems.set(item.batchId, [...(rejudgeBatchItems.get(item.batchId) ?? []), item]);
 }
 
-for (const problem of authoredProblems) {
+for (const seed of problemSeeds) {
+  const problem = authoredProblems.find((item) => item.id === seed.id)!;
   const statement: AuthoringStatement = {
-    problemId: problem.id,
-    version: 1,
-    title: problem.title,
-    description: `Solve ${problem.title}.`,
-    inputDescription: "Input data.",
-    outputDescription: "Expected output.",
-    samples: [{ input: "1", output: "1" }],
-    hint: "",
-    source: "Sundial",
+    problemId: seed.id,
+    title: seed.title,
+    content: seed.content,
+    samples: seed.samples,
+    source: seed.source,
   };
   const testcaseSet: AuthoringTestcaseSet = {
     id: nextTestcaseSetId++,
     problemId: problem.id,
-    version: 1,
     checksumSha256: "mock-checksum",
     sizeBytes: 1024,
     caseCount: 1,
     isCurrent: true,
-    createdAt: new Date().toISOString(),
-  };
-  const check: ProblemCheckRun = {
-    id: nextCheckId++,
-    problemId: problem.id,
-    testcaseSetId: testcaseSet.id,
-    status: "completed",
-    summary: { caseCount: 1, findingCount: 0, errorCount: 0, warningCount: 0, infoCount: 0, storageReadable: true, zipReadable: true, valid: true },
-    findings: [],
-    createdAt: new Date().toISOString(),
+    uploadedByUserId: problem.ownerUserId,
+    uploadedAt: new Date().toISOString(),
   };
   authoringStatements.set(problem.id, statement);
   authoringTestcaseSets.set(problem.id, testcaseSet);
-  authoringChecks.set(problem.id, check);
 }
 
 function mockAuthUser(input: { email: string; username?: string }): CurrentUser {
@@ -211,8 +191,6 @@ export function createMockAdapter(options: MockAdapterOptions = {}): ApiClient {
     auth: {
       login: async (input) => createMockSession(mockAuthUser(input)),
       register: async (input) => createMockSession(mockAuthUser(input)),
-      refresh: async () => createMockSession(requireMockUser(currentUser)),
-      logout: async () => undefined,
       me: async () => {
         if (!currentUser) return null;
         // Custom login identities can reuse fixture IDs; only refresh seeded profiles.
@@ -222,33 +200,38 @@ export function createMockAdapter(options: MockAdapterOptions = {}): ApiClient {
       },
     },
     problems: {
-      // 站点策略与后端 SOJ 一致：publish 的公开题对匿名可读；私有/草稿只有作者与管理员可见（由 mock 数据本身表达）。
       list: async (input) => {
         const filter = normalizeProblemFilter(input);
-        return paginate(mockProblems.filter((problem) => matchesProblemFilter(problem, filter)), filter.page, filter.pageSize);
+        return paginate(authoredProblems.filter(isPublicProblem).map(problemDetail).filter((problem) => matchesProblemFilter(problem, filter)), filter.page, filter.pageSize);
       },
-      get: async (id) => {
-        const problem = mockProblems.find((item) => item.id === id);
+      get: async (id, contestId) => {
+        const problem = authoredProblems.find((item) => item.id === id);
         if (!problem) throw notFound("Problem", id);
-        return problem;
+        if (contestId !== undefined) {
+          requireContestProblem(currentUser, contestId, problem);
+          return problemDetail(problem);
+        }
+        const canRead = currentUser?.permissions.includes("problem.manage_all") || (!problem.deletedAt && (
+          isPublicProblem(problem) || currentUser?.id === problem.ownerUserId ||
+          (problem.publicationStatus === "in_review" && currentUser?.permissions.includes("problem.review"))));
+        if (!canRead || !authoringStatements.has(id)) throw notFound("Problem", id);
+        return problemDetail(problem);
       },
       listMine: async (input) => {
         const actor = requireAuthoringAccess(currentUser);
-        const items = authoredProblems.filter((problem) => problem.ownerUserId === actor.id);
+        const items = authoredProblems.filter((problem) => problem.ownerUserId === actor.id && (!problem.deletedAt || actor.permissions.includes("problem.manage_all")));
         const filter = normalizeProblemFilter(input);
         return paginate(items, filter.page, filter.pageSize);
       },
       create: async (input) => {
-        const actor = requireProblemAuthorAccess(currentUser);
+        const actor = requirePermission(currentUser, "problem.create", authoringAccessMessage);
         const problem: AuthoringProblem = {
           id: nextProblemId++,
           title: input.title,
-          // 服务端生成 slug：标题不可 slug 化时回落 problem，再拼 6 位随机 hex。
-          slug: `${slugify(input.title) || "problem"}-${randomHex(6)}`,
           difficulty: input.difficulty ?? "medium",
           visibility: input.visibility ?? "private",
           publicationStatus: "draft",
-          tags: input.tags ?? [],
+          tags: mockTags(input.tags ?? []),
           timeLimitMs: input.timeLimitMs ?? 1000,
           memoryLimitKb: input.memoryLimitKb ?? 262144,
           ownerUserId: actor.id,
@@ -259,30 +242,39 @@ export function createMockAdapter(options: MockAdapterOptions = {}): ApiClient {
         return problem;
       },
       update: async (id, input) => {
-        requireProblemAuthorAccess(currentUser);
-        const index = authoredProblems.findIndex((problem) => problem.id === id);
-        if (index < 0) throw notFound("Problem", id);
-        authoredProblems[index] = { ...authoredProblems[index], ...input };
-        return authoredProblems[index];
+        const problem = requireEditableProblem(currentUser, id);
+        const { tags, ...changes } = input;
+        Object.assign(problem, changes, tags ? { tags: mockTags(tags) } : {});
+        const statement = authoringStatements.get(id);
+        if (statement) statement.title = problem.title;
+        if (problem.publicationStatus === "in_review" && Object.keys(input).length) problem.publicationStatus = "draft";
+        problem.updatedAt = new Date().toISOString();
+        return problem;
       },
       saveStatement: async (id, input) => {
-        requireProblemAuthorAccess(currentUser);
-        const problem = authoredProblems.find((item) => item.id === id);
-        if (!problem) throw notFound("Problem", id);
+        const problem = requireEditableProblem(currentUser, id);
+        if (!input.content.trim() || input.content.includes("\0")) throw new ApiError("Markdown content is required.", "statement.content_required", 400);
+        if (Array.from(input.source?.trim() ?? "").length > 255) throw new ApiError("Source is too long.", "statement.source_invalid", 400);
+        for (const sample of input.samples) {
+          if (!sample.input.trim() || !sample.output.trim()) throw new ApiError("Sample input and output are required.", "statement.sample_invalid", 400);
+          if (Object.values(sample).some((field) => new TextEncoder().encode(field).length > 65536)) {
+            throw new ApiError("Sample field exceeds 64 KiB.", "statement.sample_too_large", 400);
+          }
+        }
         const statement: AuthoringStatement = {
           ...input,
+          source: input.source?.trim(),
           problemId: id,
           // 标题写 problem.title 的当前值，题面请求里已经没有 title。
           title: problem.title,
-          version: (authoringStatements.get(id)?.version ?? 0) + 1,
         };
         authoringStatements.set(id, statement);
-        authoringChecks.delete(id);
         demoteAuthoredProblem(id);
         return statement;
       },
       uploadTestcases: async (id, input) => {
-        requireProblemAuthorAccess(currentUser);
+        const actor = requireMockUser(currentUser);
+        requireEditableProblem(actor, id);
         // mock 只按文件名模拟解析结果：坏包（文件名含 invalid）回 findings，
         // 合法包固定 2 用例且无 warnings。真实解析由后端负责。
         if (input.archive.name.toLowerCase().includes("invalid")) {
@@ -293,115 +285,137 @@ export function createMockAdapter(options: MockAdapterOptions = {}): ApiClient {
         const testcaseSet: AuthoringTestcaseSet = {
           id: nextTestcaseSetId++,
           problemId: id,
-          version: (authoringTestcaseSets.get(id)?.version ?? 0) + 1,
           checksumSha256: "mock-checksum",
           sizeBytes: input.archive.size,
           caseCount: 2,
           isCurrent: true,
-          createdAt: new Date().toISOString(),
+          uploadedByUserId: actor.id,
+          uploadedAt: new Date().toISOString(),
         };
         authoringTestcaseSets.set(id, testcaseSet);
-        authoringChecks.delete(id);
         demoteAuthoredProblem(id);
         return { ...testcaseSet, warnings: [] };
       },
       getAuthoringState: async (id) => {
-        requireAuthoringAccess(currentUser);
-        const problem = authoredProblems.find((item) => item.id === id);
-        if (!problem) throw notFound("Problem", id);
+        const problem = requireEditableProblem(currentUser, id);
         const statement = authoringStatements.get(id);
         const testcaseSet = authoringTestcaseSets.get(id);
-        const latestCheck = authoringChecks.get(id);
         // 文案与顺序复刻后端 problem_readiness 的 blockers，界面直接渲染这些 message。
         const blockers = [
-          ...(!statement ? [{ code: "problem.statement_required", message: "current statement is required before publishing", step: "statement" as const }] : []),
+          ...(!statement?.content.trim() ? [{ code: "problem.statement_required", message: "current statement is required before publishing", step: "statement" as const }] : []),
           ...(!testcaseSet ? [{ code: "problem.testcase_required", message: "current testcase set is required before publishing", step: "testcase" as const }] : []),
-          ...(testcaseSet && !latestCheck ? [{ code: "problem.check_required", message: "run a problem check for the current testcase set before publishing", step: "check" as const }] : []),
-          ...(latestCheck && !latestCheck.summary.valid
-            ? [{ code: "problem.check_failed", message: "the current testcase set has validation errors", step: "check" as const }]
-            : []),
         ];
-        const publishable = blockers.length === 0 && Boolean(latestCheck?.summary.valid);
-        return { problem, statement, testcaseSet, latestCheck, flow: deriveAuthoringFlow({ problem, statement, testcaseSet, latestCheck }), publishable, blockers };
+        return { problem, statement, testcaseSet, flow: deriveAuthoringFlow({ problem, statement, testcaseSet }), publishable: blockers.length === 0, blockers };
       },
       runCheck: async (id) => {
-        requireProblemAuthorAccess(currentUser);
-        const testcaseSet = authoringTestcaseSets.get(id);
-        if (!testcaseSet) throw notFound("Testcase set", id);
-        const check: ProblemCheckRun = {
-          id: nextCheckId++,
+        const { testcaseSet, blockers } = await createMockAdapter(options).problems.getAuthoringState(id);
+        const findings = blockers.map(({ code, message }) => ({ code, message, severity: "error" as const }));
+        return {
           problemId: id,
-          testcaseSetId: testcaseSet.id,
-          status: "completed",
-          summary: { caseCount: testcaseSet.caseCount, findingCount: 0, errorCount: 0, warningCount: 0, infoCount: 0, storageReadable: true, zipReadable: true, valid: true },
-          findings: [],
-          createdAt: new Date().toISOString(),
+          testcaseSetId: testcaseSet?.id,
+          summary: {
+            caseCount: testcaseSet?.caseCount ?? 0,
+            findingCount: findings.length,
+            errorCount: findings.length,
+            warningCount: 0,
+            infoCount: 0,
+            storageReadable: Boolean(testcaseSet),
+            zipReadable: Boolean(testcaseSet),
+            valid: findings.length === 0,
+          },
+          findings,
         };
-        authoringChecks.set(id, check);
-        return check;
       },
       submitReview: async (id) => {
-        const actor = requireAuthoringAccess(currentUser);
-        const state = await createMockAdapter(options).problems.getAuthoringState(id);
-        if (!state.publishable) throw new Error(state.blockers[0]?.message ?? "Problem is not ready for review.");
+        const actor = requireMockUser(currentUser);
+        const target = requireEditableProblem(actor, id, "problem.submit_review");
+        if (!authoringStatements.has(target.id) || !authoringTestcaseSets.has(target.id)) {
+          throw new ApiError("Problem is not ready for review.", "problem.not_ready", 422);
+        }
         const index = authoredProblems.findIndex((problem) => problem.id === id);
         if (index < 0) throw notFound("Problem", id);
         if (authoredProblems[index].publicationStatus !== "draft" && authoredProblems[index].publicationStatus !== "changes_requested") {
           throw new ApiError("Problem cannot be submitted for review in its current state.", "problem.review_invalid_state", 409);
         }
         const fromStatus = authoredProblems[index].publicationStatus;
-        authoredProblems[index] = { ...authoredProblems[index], publicationStatus: "in_review" };
+        authoredProblems[index].publicationStatus = "in_review";
         recordReviewEvent(id, fromStatus, "in_review", "submit", actor.id);
         return authoredProblems[index];
       },
       reviewQueue: async () => {
         requireAnyPermission(currentUser, ["problem.review", "problem.manage_all"]);
-        const items = authoredProblems.filter((problem) => problem.publicationStatus === "in_review");
+        const items = authoredProblems.filter((problem) => !problem.deletedAt && problem.publicationStatus === "in_review");
         return { items, total: items.length };
       },
       decideReview: async (id, input) => {
-        const actor = requirePermission(currentUser, "problem.review");
-        if (!actor.permissions.includes("problem.publish")) {
+        const actor = requireAnyPermission(currentUser, ["problem.review", "problem.manage_all"]);
+        const manager = actor.permissions.includes("problem.manage_all");
+        if (!manager && !actor.permissions.includes("problem.publish")) {
           throw new ApiError("Problem publish permission is required.", "auth.forbidden", 403);
         }
         const index = authoredProblems.findIndex((problem) => problem.id === id);
         if (index < 0) throw notFound("Problem", id);
-        if (authoredProblems[index].ownerUserId === actor.id) {
+        if (!manager && authoredProblems[index].ownerUserId === actor.id) {
           throw new ApiError("Authors cannot review their own problems.", "problem.self_review_forbidden", 403);
         }
         if (authoredProblems[index].publicationStatus !== "in_review") {
           throw new ApiError("Problem is not awaiting review.", "problem.review_invalid_state", 409);
         }
+        if (authoredProblems[index].deletedAt) throw notFound("Problem", id);
+        if (input.decision === "request_changes" && !input.comment?.trim()) {
+          throw new ApiError("A review comment is required.", "problem.review_comment_required", 400);
+        }
         const toStatus = input.decision === "approve" ? "published" : "changes_requested";
-        authoredProblems[index] = { ...authoredProblems[index], publicationStatus: toStatus };
+        authoredProblems[index].publicationStatus = toStatus;
         recordReviewEvent(id, "in_review", toStatus, input.decision, actor.id, input.comment);
         return authoredProblems[index];
       },
       reviewEvents: async (id) => {
-        requireAuthoringAccess(currentUser);
+        const actor = requireMockUser(currentUser);
+        const problem = authoredProblems.find((item) => item.id === id);
+        if (!problem || (problem.deletedAt && !actor.permissions.includes("problem.manage_all"))) throw notFound("Problem", id);
+        if (!actor.permissions.includes("problem.manage_all") && !actor.permissions.includes("problem.review")) requireEditableProblem(actor, id);
         return [...(reviewEvents.get(id) ?? [])];
       },
     },
     submissions: {
-      list: async () => {
-        const items = [...createdSubmissions, ...mockSubmissions];
-        return { items, total: items.length };
+      list: async (filter = {}) => {
+        const actor = requireMockUser(currentUser);
+        const items = sortSubmissionsByNewest([...createdSubmissions, ...mockSubmissions]
+          .filter((item) => canInspectSubmission(actor, item.id))
+          .filter((item) => filter.contestId === undefined || item.contestId === filter.contestId));
+        return paginate(items, filter.page, filter.pageSize ?? 100);
       },
       get: async (id) => {
+        const actor = requireMockUser(currentUser);
         const submission = [...createdSubmissions, ...mockSubmissions].find((item) => item.id === id);
         if (!submission) throw notFound("Submission", id);
+        if (!canInspectSubmission(actor, id)) throw new ApiError("Submission access denied.", "submission.not_allowed", 403);
         return submission;
       },
       source: async (id) => {
+        const actor = requireMockUser(currentUser);
         const submission = [...createdSubmissions, ...mockSubmissions].find((item) => item.id === id);
         if (!submission) throw notFound("Submission", id);
-        return {
-          sourceCode: createdSubmissionSources.get(id) ?? "// mock submission source\n",
+        if (!canInspectSubmission(actor, id)) {
+          const contest = adminContests.find((item) => item.id === submission.contestId);
+          if (!contest || !contestCapabilities(contestForViewer(contest, actor), actor).judge) {
+            throw new ApiError("Submission source access denied.", "submission.source_not_allowed", 403);
+          }
+        }
+        return createdSubmissionSources.get(id) ?? {
+          sourceCode: "// mock submission source\n",
           languageId: 54,
         };
       },
       create: async (input) => {
-        const problem = mockProblems.find((item) => item.id === input.problemId);
+        const actor = requireMockUser(currentUser);
+        validateSource(input.sourceCode, "submission");
+        requireEnabledLanguage(input.languageId);
+        const problem = authoredProblems.find((item) => item.id === input.problemId);
+        if (!problem) throw notFound("Problem", input.problemId);
+        if (input.contestId !== undefined) requireContestProblem(currentUser, input.contestId, problem);
+        else if (!isPublicProblem(problem)) throw notFound("Public problem", input.problemId);
         const now = new Date().toISOString();
         const id = nextSubmissionId++;
         // 演示夹具直接落终态（与 mock 的 run 同一策略）：否则任何轮询的界面都会
@@ -424,21 +438,20 @@ export function createMockAdapter(options: MockAdapterOptions = {}): ApiClient {
           })),
         };
         createdSubmissions.unshift(submission);
-        createdSubmissionSources.set(submission.id, input.sourceCode);
+        submissionOwners.set(id, actor.id);
+        createdSubmissionSources.set(submission.id, { sourceCode: input.sourceCode, languageId: input.languageId });
         return submission;
       },
     },
     runs: {
-      // 演示夹具直接回一个终态结果。
-      //
-      // 以前这里返回 `queued` 且 get 永远回同一个 queued，于是任何轮询运行
-      // 的界面都会一路等到截止时间——练习场在 mock 模式下就是一个永远转圈
-      // 的页面。那不是「后端没接」，是夹具坏了。
-      //
-      // 也没有 requireMockUser：mock 模式是给评审和后端未就绪时开发用的，
-      // 练习场被登录墙挡住的话，评审根本看不到这个模块长什么样。
-      // 这是**故意**比 http 模式宽松，不是漏判。
+      // Demo runs finish immediately. Their TTL starts at completion and polling never extends it.
       create: async (input) => {
+        const actor = requireMockUser(currentUser);
+        validateSource(input.sourceCode, "run");
+        if (new TextEncoder().encode(input.stdin).length > 65536) {
+          throw new ApiError("Input exceeds 64 KiB.", "run.stdin_too_large", 422);
+        }
+        requireEnabledLanguage(input.languageId);
         const now = new Date().toISOString();
         const run: RunSummary = {
           id: nextRunId++,
@@ -454,46 +467,72 @@ export function createMockAdapter(options: MockAdapterOptions = {}): ApiClient {
           createdAt: now,
           finishedAt: now,
         };
-        createdRuns.unshift(run);
+        for (const [id, entry] of createdRuns) {
+          if (entry.expiresAt <= Date.now()) createdRuns.delete(id);
+        }
+        createdRuns.set(run.id, { result: run, owner: actor.id, expiresAt: Date.now() + mockRunLifetimeMs });
         return run;
       },
       get: async (id) => {
-        const run = createdRuns.find((item) => item.id === id);
-        if (!run) throw notFound("Run", id);
-        return run;
+        const actor = requireMockUser(currentUser);
+        const entry = createdRuns.get(id);
+        if (!entry || entry.expiresAt <= Date.now()) {
+          createdRuns.delete(id);
+          throw notFound("Run", id);
+        }
+        if (actor.id !== entry.owner && !actor.permissions.includes("judge.inspect")) {
+          throw new ApiError("Run access denied.", "run.not_allowed", 403);
+        }
+        return entry.result;
       },
     },
     contests: {
       // 站点策略与后端 SOJ 一致：比赛内容（列表、详情）只对已登录 actor 开放。
-      list: async () => {
+      list: async (filter = {}) => {
         requireMockUser(currentUser);
-        const items = mockContests.map((contest) => withScopedRoles(contest, currentUser));
-        return { items, total: items.length };
+        const items = adminContests.map((contest) => contestForViewer(contest, currentUser))
+          .filter((contest) => canReadContest(contest, currentUser));
+        return paginate(items, filter.page, filter.pageSize ?? 100);
       },
       get: async (id) => {
-        requireMockUser(currentUser);
-        const contest = mockContests.find((item) => item.id === id);
-        if (!contest) throw notFound("Contest", id);
-        return withScopedRoles(contest, currentUser);
+        return readContest(id, requireMockUser(currentUser));
       },
-      register: async (id, input) => ({
-        id,
-        contestId: id,
-        userId: requireMockUser(currentUser).id,
-        displayName: input.displayName,
-        email: input.email,
-        status: "active",
-        registeredAt: new Date().toISOString(),
-      }),
+      register: async (id, input) => {
+        const actor = requireMockUser(currentUser);
+        const contest = openRegistration(id, actor);
+        if (contest.visibility === "private" && (!input.inviteCode?.trim() || input.inviteCode.trim() !== contestInvites.get(id))) {
+          throw new ApiError("Invalid invite code.", "contest.invite_code_invalid", 403);
+        }
+        const displayName = input.displayName.trim();
+        if (!displayName || Array.from(displayName).length > 64) throw new ApiError("Invalid display name.", "contest.display_name_invalid", 400);
+        const key = `${actor.id}:${id}`;
+        if (contest.registered) throw new ApiError("Already registered.", "contest.already_registered", 409);
+        registeredUsers.add(key);
+        if (typeof window !== "undefined") markContestRegistered(window.localStorage, actor.id, id);
+        return { contestId: id, userId: actor.id, displayName, registeredAt: new Date().toISOString() };
+      },
+      cancelRegistration: async (id) => {
+        const actor = requireMockUser(currentUser);
+        if (!openRegistration(id, actor).registered) throw notFound("Registration", id);
+        registeredUsers.delete(`${actor.id}:${id}`);
+        if (typeof window !== "undefined") markContestRegistered(window.localStorage, actor.id, id, false);
+      },
       scoreboard: async (id) => {
-        const contest = mockContests.find((item) => item.id === id);
-        if (!contest) throw notFound("Contest", id);
-
-        return buildAcmScoreboard(mockAcmScoreboardRows);
+        const contest = readContest(id, requireMockUser(currentUser));
+        const rows = mockContests.some((item) => item.id === id) && contest.problems.length ? mockAcmScoreboardRows : [];
+        return {
+          ...buildAcmScoreboard(rows),
+          view: contest.status === "ended" ? "final" : contest.status === "frozen" ? "frozen" : "live",
+          problems: contest.problems,
+          generatedAt: new Date().toISOString(),
+        };
       },
       listRoles: async (id) => {
         requireContestRoleManager(currentUser, id);
-        return contestRoleAssignments.filter((assignment) => assignment.contestId === id);
+        return {
+          assignments: contestRoleAssignments.filter((assignment) => assignment.contestId === id),
+          availableRoles: availableRoleOptions(contestRoles),
+        };
       },
       grantRole: async (id, input) => {
         const actor = requireContestRoleManager(currentUser, id);
@@ -516,24 +555,22 @@ export function createMockAdapter(options: MockAdapterOptions = {}): ApiClient {
           grantedAt: new Date().toISOString(),
         };
         contestRoleAssignments.push(assignment);
+        recordAudit(actor.id, "contest.role.granted", "contest", id, input.reason, { role: input.role, user_id: String(input.userId) });
         return assignment;
       },
       revokeRole: async (id, input) => {
-        requireContestRoleManager(currentUser, id);
+        const actor = requireContestRoleManager(currentUser, id);
         const index = contestRoleAssignments.findIndex(
           (assignment) => assignment.contestId === id && assignment.userId === input.userId && assignment.role === input.role,
         );
         if (index < 0) throw notFound("Contest role assignment", input.userId);
         contestRoleAssignments.splice(index, 1);
+        recordAudit(actor.id, "contest.role.revoked", "contest", id, input.reason, { role: input.role, user_id: String(input.userId) });
       },
     },
     languages: {
-      list: async (filter = {}) => {
-        const items = judgeLanguages.filter((language) => {
-          if (typeof filter.enabled === "boolean" && language.enabled !== filter.enabled) return false;
-          if (filter.engine && language.engine !== filter.engine) return false;
-          return true;
-        });
+      list: async () => {
+        const items = judgeLanguages.filter((language) => language.enabled);
         return { items, total: items.length };
       },
     },
@@ -541,7 +578,7 @@ export function createMockAdapter(options: MockAdapterOptions = {}): ApiClient {
       // 演示夹具没有 Redis 可言，但口径与真实接口一致：
       // 题目数 = 展示的公开题，提交数 = 各题提交量之和，语言数 = 已启用语言。
       site: async () => ({
-        problems: mockProblems.length,
+        problems: authoredProblems.filter(isPublicProblem).length,
         submissions: mockProblems.reduce((total, problem) => total + problem.submissionCount, 0),
         languages: judgeLanguages.filter((language) => language.enabled).length,
       }),
@@ -550,7 +587,7 @@ export function createMockAdapter(options: MockAdapterOptions = {}): ApiClient {
       list: async (filter = {}) => {
         const actor = requireMockUser(currentUser);
         const items = rejudgeBatches.filter((batch) => {
-          if (!actor.permissions.includes("problem.manage_all") && batch.requestedBy !== actor.id) return false;
+          if (!canAccessBatch(actor, batch)) return false;
           if (filter.problemId != null && batch.problemId !== filter.problemId) return false;
           if (filter.contestId != null && batch.contestId !== filter.contestId) return false;
           if (filter.status && batch.status !== filter.status) return false;
@@ -563,61 +600,81 @@ export function createMockAdapter(options: MockAdapterOptions = {}): ApiClient {
         if (!input.reason.trim()) {
           throw new ApiError("Rejudge reason is required.", "rejudge.reason_required", 400);
         }
+        validateReason(input.reason);
+        if (input.contestId && contestForViewer(storedContest(input.contestId), actor).status !== "ended") {
+          throw new ApiError("Contest must be ended before rejudge.", "rejudge.contest_not_ended", 409);
+        }
+        const published = new Set(authoredProblems.filter((problem) => !problem.deletedAt && problem.publicationStatus === "published").map((problem) => problem.id));
+        if (input.problemId && !published.has(input.problemId)) throw notFound("Published problem", input.problemId);
+        const busy = new Set([...rejudgeBatchItems.values()].flat().filter((item) => !item.finishedAt).map((item) => item.submissionId));
+        const eligible = [...mockSubmissions, ...createdSubmissions].filter((submission) =>
+          (input.problemId ? !submission.contestId && submission.problemId === input.problemId : submission.contestId === input.contestId)
+          && isSubmissionTerminal(submission.status) && submission.status !== "frozen" && !busy.has(submission.id) && published.has(submission.problemId));
+        if (!eligible.length) throw new ApiError("No eligible terminal submissions found.", "rejudge.no_submissions", 422);
         const timestamp = new Date().toISOString();
         const batch: RejudgeBatch = {
           id: nextRejudgeBatchId++,
-          requestedBy: actor.id,
+          requestedByUserId: actor.id,
           status: "queued",
-          reason: input.reason,
-          totalCount: 0,
+          requestReason: input.reason.trim(),
+          totalCount: eligible.length,
           completedCount: 0,
           failedCount: 0,
           canceledCount: 0,
-          createdAt: timestamp,
-          updatedAt: timestamp,
+          requestedAt: timestamp,
         };
         if (input.problemId != null) batch.problemId = input.problemId;
         if (input.contestId != null) batch.contestId = input.contestId;
         rejudgeBatches.unshift(batch);
-        rejudgeBatchItems.set(batch.id, []);
+        rejudgeBatchItems.set(batch.id, eligible.map((submission) => ({
+          attemptId: nextAttemptId++, batchId: batch.id, submissionId: submission.id,
+          status: "queued", createdAt: timestamp, updatedAt: timestamp,
+        })));
         return batch;
       },
       get: async (id) => {
         requireMockUser(currentUser);
         const batch = rejudgeBatches.find((item) => item.id === id);
         if (!batch) throw notFound("Rejudge batch", id);
-        authorizeRejudge(currentUser, batch.problemId, batch.contestId);
+        requireBatchAccess(currentUser, batch);
         return { batch, items: [...(rejudgeBatchItems.get(id) ?? [])] };
       },
       cancel: async (id, input) => {
         requireMockUser(currentUser);
         const index = rejudgeBatches.findIndex((batch) => batch.id === id);
         if (index < 0) throw notFound("Rejudge batch", id);
-        authorizeRejudge(currentUser, rejudgeBatches[index].problemId, rejudgeBatches[index].contestId);
+        const actor = requireBatchAccess(currentUser, rejudgeBatches[index]);
         if (!input.reason.trim()) {
           throw new ApiError("Cancellation reason is required.", "rejudge.cancel_reason_required", 400);
         }
+        validateReason(input.reason);
+        if (rejudgeBatches[index].canceledAt) return rejudgeBatches[index];
         if (rejudgeBatches[index].status !== "queued" && rejudgeBatches[index].status !== "running") {
           throw new ApiError("Only queued or running batches can be canceled.", "rejudge.not_cancelable", 409);
         }
         const items = rejudgeBatchItems.get(id) ?? [];
-        const canceledCount = items.filter((item) => item.status === "queued").length;
+        const now = new Date().toISOString();
+        const pending = (item: RejudgeBatchItem) => item.status === "queued" && !item.dispatchedAt;
+        const canceledCount = items.filter(pending).length;
         rejudgeBatchItems.set(
           id,
-          items.map((item) => (item.status === "queued" ? { ...item, status: "canceled" as const } : item)),
+          items.map((item) => (pending(item) ? { ...item, status: "canceled" as const, updatedAt: now, finishedAt: now } : item)),
         );
         rejudgeBatches[index] = {
           ...rejudgeBatches[index],
           status: "canceled",
           canceledCount: rejudgeBatches[index].canceledCount + canceledCount,
-          updatedAt: new Date().toISOString(),
+          canceledByUserId: actor.id,
+          canceledAt: now,
+          cancelReason: input.reason.trim(),
+          finishedAt: items.some((item) => !pending(item) && !item.finishedAt) ? undefined : now,
         };
         return rejudgeBatches[index];
       },
     },
     admin: {
       listUsers: async (filter = {}) => {
-        requirePermission(currentUser, "user.manage");
+        const actor = requirePermission(currentUser, "user.manage");
         let items = adminUsers.map((user) => ({ ...user, roles: [...user.roles] }));
         if (filter.keyword) {
           const keyword = filter.keyword.toLowerCase();
@@ -626,7 +683,8 @@ export function createMockAdapter(options: MockAdapterOptions = {}): ApiClient {
         if (filter.status) {
           items = items.filter((user) => user.status === filter.status);
         }
-        return paginate(items, filter.page, filter.pageSize);
+        const availableRoles = actor.permissions.includes("role.grant") ? availableRoleOptions(globalRoles) : [];
+        return { ...paginate(items, filter.page, filter.pageSize), availableRoles };
       },
       updateUser: async (id, input) => {
         const actor = requirePermission(currentUser, "user.manage");
@@ -636,10 +694,17 @@ export function createMockAdapter(options: MockAdapterOptions = {}): ApiClient {
         const next: AdminUser = { ...adminUsers[index], roles: [...adminUsers[index].roles], updatedAt: new Date().toISOString() };
         if (input.username !== undefined) next.handle = input.username;
         if (typeof input.bio === "string") next.bio = input.bio;
-        if (input.status !== undefined) next.status = input.status;
+        if (previousStatus === "deleted" && input.status === "disabled") throw new ApiError("User is deleted.", "user.deleted", 409);
+        if (input.status === "deleted" && previousStatus !== "deleted") deletedUserStatuses.set(id, previousStatus);
+        if (previousStatus === "deleted" && input.status === "active") {
+          next.status = deletedUserStatuses.get(id) ?? "active";
+          deletedUserStatuses.delete(id);
+        } else if (input.status !== undefined) next.status = input.status;
         adminUsers[index] = next;
         if (input.status !== undefined && input.status !== previousStatus) {
-          recordAudit(actor.id, userStatusAction(input.status), "user", id);
+          recordAudit(actor.id, previousStatus === "deleted" ? "user.restored" : userStatusAction(input.status), "user", id);
+        } else if (input.username !== undefined || input.bio !== undefined) {
+          recordAudit(actor.id, "user.updated", "user", id);
         }
         return next;
       },
@@ -678,7 +743,6 @@ export function createMockAdapter(options: MockAdapterOptions = {}): ApiClient {
           requirePermission(currentUser, "system.manage");
           const items = judgeLanguages.filter((language) => {
             if (typeof filter.enabled === "boolean" && language.enabled !== filter.enabled) return false;
-            if (filter.engine && language.engine !== filter.engine) return false;
             return true;
           });
           return paginate(items.map((language) => ({ ...language })), filter.page, filter.pageSize);
@@ -689,8 +753,8 @@ export function createMockAdapter(options: MockAdapterOptions = {}): ApiClient {
           if (index < 0) throw notFound("Language", id);
           const previousEnabled = judgeLanguages[index].enabled;
           if (input.enabled !== undefined) judgeLanguages[index].enabled = input.enabled;
-          if (input.defaultTimeLimitMs !== undefined) judgeLanguages[index].defaultTimeLimitMs = input.defaultTimeLimitMs;
-          if (input.defaultMemoryLimitKb !== undefined) judgeLanguages[index].defaultMemoryLimitKb = input.defaultMemoryLimitKb;
+          if (input.timeLimitMs !== undefined) judgeLanguages[index].timeLimitMs = input.timeLimitMs;
+          if (input.memoryLimitKb !== undefined) judgeLanguages[index].memoryLimitKb = input.memoryLimitKb;
           if (input.enabled !== undefined && input.enabled !== previousEnabled) {
             recordAudit(actor.id, input.enabled ? "language.enabled" : "language.disabled", "language", id);
           }
@@ -700,14 +764,14 @@ export function createMockAdapter(options: MockAdapterOptions = {}): ApiClient {
       problems: {
         list: async (filter: AdminProblemFilter = {}) => {
           requirePermission(currentUser, "problem.manage_all");
-          let items = adminProblems.map((problem) => ({ ...problem, tags: [...problem.tags] }));
+          let items = authoredProblems.map((problem) => ({ ...problem, tags: [...problem.tags] }));
           if (filter.keyword) {
             const keyword = filter.keyword.toLowerCase();
-            items = items.filter((problem) => problem.title.toLowerCase().includes(keyword) || problem.slug.toLowerCase().includes(keyword));
+            items = items.filter((problem) => problem.title.toLowerCase().includes(keyword));
           }
           if (filter.status) items = items.filter((problem) => problem.publicationStatus === filter.status);
           if (filter.visibility) items = items.filter((problem) => problem.visibility === filter.visibility);
-          if (filter.tag) items = items.filter((problem) => problem.tags.includes(filter.tag!));
+          if (filter.tagId) items = items.filter((problem) => problem.tags.some((tag) => tag.id === filter.tagId));
           if (filter.owner) {
             const owner = filter.owner.toLowerCase();
             items = items.filter((problem) => userHandle(problem.ownerUserId)?.toLowerCase().includes(owner));
@@ -716,33 +780,33 @@ export function createMockAdapter(options: MockAdapterOptions = {}): ApiClient {
         },
         archive: async (id: number) => {
           const actor = requirePermission(currentUser, "problem.manage_all");
-          const index = adminProblems.findIndex((problem) => problem.id === id);
+          const index = authoredProblems.findIndex((problem) => problem.id === id);
           if (index < 0) throw notFound("Problem", id);
-          const previous = adminProblems[index].publicationStatus;
-          if (previous === "archived") return;
-          archivedFromStatus.set(id, previous);
-          Object.assign(adminProblems[index], { publicationStatus: "archived", updatedAt: new Date().toISOString() });
+          const previous = authoredProblems[index].publicationStatus;
+          if (authoredProblems[index].deletedAt) return;
+          const now = new Date().toISOString();
+          Object.assign(authoredProblems[index], { deletedAt: now, updatedAt: now });
           recordAudit(actor.id, "problem.archived", "problem", id, undefined, { previous_status: previous });
         },
         restore: async (id: number) => {
           const actor = requirePermission(currentUser, "problem.manage_all");
-          const index = adminProblems.findIndex((problem) => problem.id === id);
+          const index = authoredProblems.findIndex((problem) => problem.id === id);
           if (index < 0) throw notFound("Problem", id);
-          if (adminProblems[index].publicationStatus !== "archived") {
+          if (!authoredProblems[index].deletedAt) {
             throw new ApiError("Problem is not archived.", "problem.not_archived", 409);
           }
-          Object.assign(adminProblems[index], {
-            publicationStatus: archivedFromStatus.get(id) ?? "draft",
+          Object.assign(authoredProblems[index], {
+            deletedAt: undefined,
             updatedAt: new Date().toISOString(),
           });
           recordAudit(actor.id, "problem.restored", "problem", id);
-          return { ...adminProblems[index], tags: [...adminProblems[index].tags] };
+          return { ...authoredProblems[index], tags: [...authoredProblems[index].tags] };
         },
       },
       contests: {
         list: async (filter: AdminContestFilter = {}) => {
           requirePermission(currentUser, "contest.manage_all");
-          let items = adminContests.map((contest) => ({ ...contest, problems: [...contest.problems] }));
+          let items = adminContests.map(adminContestView);
           if (filter.keyword) {
             const keyword = filter.keyword.toLowerCase();
             items = items.filter((contest) => contest.title.toLowerCase().includes(keyword));
@@ -751,7 +815,7 @@ export function createMockAdapter(options: MockAdapterOptions = {}): ApiClient {
           return paginate(items, filter.page, filter.pageSize);
         },
         create: async (input: AdminContestInput) => {
-          const actor = requirePermission(currentUser, "contest.manage_all");
+          const actor = requireAnyPermission(currentUser, ["contest.manage_all", "contest.create"]);
           const now = new Date().toISOString();
           const contest: AdminContest = {
             id: nextContestId++,
@@ -762,35 +826,53 @@ export function createMockAdapter(options: MockAdapterOptions = {}): ApiClient {
             startsAt: input.startAt,
             endsAt: input.endAt,
             freezeAt: input.freezeAt,
-            problems: (input.problems ?? []).map((problem) => ({ problemId: problem.problemId, alias: problem.alias, title: `Problem ${problem.alias}` })),
+            problems: contestProblemRows(input.problems ?? [], actor),
             createdAt: now,
             updatedAt: now,
           };
-          adminContests.push(contest);
-          return { ...contest, problems: [...contest.problems] };
+          validateContestWrite(contest, input.inviteCode);
+          adminContests.unshift(contest);
+          return adminContestView(contest);
         },
-        update: async (id: number, input: AdminContestInput) => {
-          requirePermission(currentUser, "contest.manage_all");
-          const index = adminContests.findIndex((contest) => contest.id === id);
-          if (index < 0) throw notFound("Contest", id);
-          Object.assign(adminContests[index], {
-            title: input.title,
-            status: input.status,
-            visibility: input.visibility,
-            startsAt: input.startAt,
-            endsAt: input.endAt,
-            freezeAt: input.freezeAt,
-            problems: (input.problems ?? []).map((problem) => ({ problemId: problem.problemId, alias: problem.alias, title: `Problem ${problem.alias}` })),
-            updatedAt: new Date().toISOString(),
-          });
-          return { ...adminContests[index], problems: [...adminContests[index].problems] };
+        update: async (id: number, input: AdminContestUpdate) => {
+          const actor = requireContestRoleManager(currentUser, id);
+          const stored = storedContest(id);
+          const current = adminContestView(stored);
+          const contest = { ...stored };
+          if (current.status === "running" || current.status === "ended") {
+            if (input.problems || (input.startAt && input.startAt !== current.startsAt) || input.status === "draft") {
+              throw new ApiError("Contest start, publication and problems are locked.", "contest.started", 409);
+            }
+            if (current.status === "ended" && input.endAt && input.endAt !== current.endsAt) {
+              throw new ApiError("Contest has ended.", "contest.ended", 409);
+            }
+            if (input.freezeAt && input.freezeAt !== current.freezeAt && Date.parse(current.freezeAt) <= Date.now()) {
+              throw new ApiError("Freeze time is locked.", "contest.frozen", 409);
+            }
+          }
+          if (input.title !== undefined) contest.title = input.title;
+          if (input.status !== undefined) contest.status = input.status;
+          if (input.visibility !== undefined) contest.visibility = input.visibility;
+          if (input.startAt !== undefined) contest.startsAt = input.startAt;
+          if (input.endAt !== undefined) {
+            contest.endsAt = current.status === "running" && Date.parse(input.endAt) < Date.now() && Date.parse(input.endAt) > Date.parse(current.startsAt)
+              ? new Date().toISOString() : input.endAt;
+          }
+          if (input.freezeAt !== undefined) contest.freezeAt = input.freezeAt;
+          else if (Date.parse(contest.freezeAt) > Date.parse(contest.endsAt)) contest.freezeAt = contest.endsAt;
+          if (input.problems) contest.problems = contestProblemRows(input.problems, actor, stored.problems);
+          contest.updatedAt = new Date().toISOString();
+          validateContestWrite(contest, input.inviteCode);
+          Object.assign(stored, contest);
+          return adminContestView(stored);
         },
         archive: async (id: number) => {
-          const actor = requirePermission(currentUser, "contest.manage_all");
+          const actor = requireContestRoleManager(currentUser, id);
           const index = adminContests.findIndex((contest) => contest.id === id);
           if (index < 0) throw notFound("Contest", id);
-          if (adminContests[index].status === "archived") return;
-          Object.assign(adminContests[index], { status: "archived", updatedAt: new Date().toISOString() });
+          archivedContestOwners.set(id, adminContests[index].ownerUserId);
+          adminContests.splice(index, 1);
+          contestInvites.delete(id);
           recordAudit(actor.id, "contest.archived", "contest", id);
         },
       },
@@ -851,10 +933,10 @@ export function createMockAdapter(options: MockAdapterOptions = {}): ApiClient {
         // reads are stable and comparable.
         const after = catalog.filter((entry) => selected.has(entry.code)).map((entry) => entry.code);
         rolePermissionState.set(role, after);
-        recordAudit(actor.id, "role.permissions.updated", "role", null, input.reason.trim(), {
+        recordAudit(actor.id, "role.permissions.updated", "role", rolePermissionEntry(role).id, input.reason.trim(), {
           role,
-          before: JSON.stringify(before),
-          after: JSON.stringify(after),
+          added: after.filter((code) => !before.includes(code)),
+          removed: before.filter((code) => !after.includes(code)),
         });
         return rolePermissionEntry(role);
       },
@@ -862,16 +944,24 @@ export function createMockAdapter(options: MockAdapterOptions = {}): ApiClient {
   };
 }
 
-const archivedFromStatus = new Map<number, AuthoringProblem["publicationStatus"]>();
 
-/** One role column; locked roles always report the whole directory. */
+/** One role column; use the actual permission set even for locked roles. */
+function availableRoleOptions(codes: readonly string[]) {
+  return codes.map(rolePermissionEntry)
+    .map(({ code, displayName }) => ({ code, displayName }))
+    .sort((a, b) => a.code.localeCompare(b.code));
+}
+
 function rolePermissionEntry(role: Role): RolePermissionEntry {
   const locked = lockedRoles.includes(role);
   return {
+    id: roles.findIndex((code) => code === role) + 1,
     code: role,
+    displayName: role.replace(/_/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase()),
+    isSystem: true,
     scope: roleScope(role),
     locked,
-    permissions: locked ? permissionCatalog().map((entry) => entry.code) : [...(rolePermissionState.get(role) ?? [])],
+    permissions: [...(rolePermissionState.get(role) ?? [])],
   };
 }
 
@@ -896,7 +986,7 @@ function recordAudit(
   actorUserId: number,
   action: AuditAction,
   objectType: AuditObjectType,
-  objectId: number | null,
+  objectId: number,
   reason?: string,
   metadata?: Record<string, unknown>,
 ) {
@@ -917,6 +1007,30 @@ function recordAudit(
 
 function userHandle(userId: number): string | undefined {
   return adminUsers.find((user) => user.id === userId)?.handle;
+}
+
+function canInspectSubmission(actor: CurrentUser, id: number) {
+  return submissionOwners.get(id) === actor.id || actor.permissions.includes("judge.inspect");
+}
+
+function validateSource(source: string, kind: "submission" | "run") {
+  if (!source) throw new ApiError("Source is required.", "source_required", 400);
+  if (source.includes("\0")) throw new ApiError("Source contains NUL.", "invalid_source", 400);
+  if (new TextEncoder().encode(source).length > 1024 * 1024) {
+    throw new ApiError("Source exceeds 1 MiB.", `${kind}.source_too_large`, 422);
+  }
+}
+
+function requireEnabledLanguage(id: number) {
+  const language = judgeLanguages.find((item) => item.id === id);
+  if (!language) throw notFound("Language", id);
+  if (!language.enabled) throw new ApiError("Language is disabled.", "submission.language_disabled", 409);
+}
+
+function validateReason(reason: string) {
+  if (reason.includes("\0") || Array.from(reason.trim()).length > 500) {
+    throw new ApiError("Reason must be at most 500 characters.", "rejudge.reason_invalid", 400);
+  }
 }
 
 function requireMockUser(user: CurrentUser | null): CurrentUser {
@@ -960,45 +1074,129 @@ function requireAuthoringAccess(user: CurrentUser | null) {
   return currentUser;
 }
 
-/**
- * The authoring write path (create, edit, statement, testcases, validation).
- * Kept separate from `requireAuthoringAccess` because the two answer different
- * questions: this one asks "may this session author at all", which the widened
- * list above answers, while the read path stays open to a reviewer who needs to
- * inspect a queue entry.
- */
-function requireProblemAuthorAccess(user: CurrentUser | null): CurrentUser {
-  return requirePermission(user, "problem.create", authoringAccessMessage);
+function isPublicProblem(problem: AuthoringProblem) {
+  return !problem.deletedAt && problem.visibility === "public" && problem.publicationStatus === "published";
 }
 
-/**
- * Mirrors the backend rule for contest role administration: an admin/root
- * session, the contest owner, or a `contest_manager` assignment inside that one
- * contest. Contest roles never appear in the global permission list, so the
- * assignment check cannot be replaced by a permission lookup.
- *
- * `allowJudge` widens the rule to a `contest_judge` session, which is what the
- * contest rejudge policy uses.
- */
+function problemDetail(problem: AuthoringProblem): ProblemDetail {
+  const { id, title, tags, difficulty, timeLimitMs, memoryLimitKb } = problem;
+  const seed = mockProblems.find((item) => item.id === id);
+  const statement = authoringStatements.get(id)!;
+  return {
+    id, title, tags, difficulty, timeLimitMs, memoryLimitKb,
+    content: statement.content, samples: statement.samples, source: statement.source,
+    status: seed?.status ?? "todo", acceptedCount: seed?.acceptedCount ?? 0, submissionCount: seed?.submissionCount ?? 0,
+  };
+}
+
+function requireEditableProblem(user: CurrentUser | null, id: number, permission: Permission = "problem.edit_own") {
+  const actor = requireMockUser(user);
+  const problem = authoredProblems.find((item) => item.id === id && !item.deletedAt);
+  if (!problem) throw notFound("Problem", id);
+  if (!actor.permissions.includes("problem.manage_all") && (actor.id !== problem.ownerUserId || !actor.permissions.includes(permission))) {
+    throw new ApiError(authoringAccessMessage, "problem.forbidden", 403);
+  }
+  return problem;
+}
+
+const registeredUsers = new Set(mockContests.filter((contest) => contest.registered).map((contest) => `${mockUser.id}:${contest.id}`));
+const contestInvites = new Map<number, string>();
+const archivedContestOwners = new Map<number, number>();
+
+function storedContest(id: number) {
+  const record = adminContests.find((contest) => contest.id === id);
+  if (!record) throw notFound("Contest", id);
+  return record;
+}
+
+function adminContestView(record: AdminContest): AdminContest {
+  const now = Date.now();
+  const status = record.status === "draft" ? "draft"
+    : now < Date.parse(record.startsAt) ? "published"
+    : now < Date.parse(record.endsAt) ? "running" : "ended";
+  return { ...record, status, problems: [...record.problems] };
+}
+
+function contestForViewer(record: AdminContest, user: CurrentUser | null): ContestSummary {
+  const contest = adminContestView(record);
+  const status = contest.status === "published" ? "scheduled"
+    : contest.status === "running" && Date.parse(contest.freezeAt) <= Date.now() ? "frozen" : contest.status;
+  const summary = withScopedRoles({
+    ...contest, status, currentUserRoles: [], currentUserPermissions: [], registered: false,
+  }, user);
+  if (Date.now() < Date.parse(contest.startsAt) && !contestCapabilities(summary, user).staff) summary.problems = [];
+  else summary.problems = summary.problems.map((entry) => {
+    const problem = authoredProblems.find((item) => item.id === entry.problemId && !item.deletedAt && item.publicationStatus === "published" && item.visibility !== "private");
+    return { ...entry, title: problem?.title ?? `Problem ${entry.label}` };
+  });
+  return summary;
+}
+
+function canReadContest(contest: ContestSummary, user: CurrentUser | null) {
+  return (contest.status !== "draft" && (contest.visibility === "public" || contest.registered))
+    || contest.ownerUserId === user?.id || user?.permissions.includes("contest.manage_all") || contest.currentUserPermissions.includes("contest.read");
+}
+
+function readContest(id: number, user: CurrentUser) {
+  const contest = contestForViewer(storedContest(id), user);
+  if (!canReadContest(contest, user)) throw new ApiError("Contest access denied.", "contest.not_allowed", 403);
+  return contest;
+}
+
+function requireContestProblem(user: CurrentUser | null, contestId: number, problem: AuthoringProblem) {
+  const actor = requireMockUser(user);
+  const contest = contestForViewer(storedContest(contestId), actor);
+  if (contest.status === "ended") throw new ApiError("Contest has ended.", "contest.ended", 403);
+  if (contest.status !== "running" && contest.status !== "frozen") throw new ApiError("Contest has not started.", "contest.not_started", 403);
+  if (!contest.problems.some((entry) => entry.problemId === problem.id)) throw notFound("Contest problem", problem.id);
+  if (!canSubmit(contest, actor)) throw new ApiError("Registration required.", "contest.registration_required", 403);
+  if (problem.deletedAt || problem.publicationStatus !== "published" || problem.visibility === "private") throw notFound("Problem", problem.id);
+}
+
+function validateContestWrite(contest: AdminContest, inviteCode?: string) {
+  const start = Date.parse(contest.startsAt);
+  const end = Date.parse(contest.endsAt);
+  const freeze = Date.parse(contest.freezeAt);
+  if (!(start < end && start <= freeze && freeze <= end)) throw new ApiError("Invalid contest window.", "request.invalid", 400);
+  if (contest.visibility === "public") {
+    contestInvites.delete(contest.id);
+    return;
+  }
+  const code = inviteCode?.trim() ?? contestInvites.get(contest.id);
+  if (!code) throw new ApiError("Private contests require an invite code.", "contest.invite_code_required", 400);
+  contestInvites.set(contest.id, code);
+}
+
+function openRegistration(id: number, actor: CurrentUser) {
+  const contest = contestForViewer(storedContest(id), actor);
+  if (contest.status !== "scheduled") throw new ApiError("Registration is closed.", "contest.registration_closed", 409);
+  return contest;
+}
+
+function contestProblemRows(rows: NonNullable<AdminContestInput["problems"]>, actor: CurrentUser, previous: AdminContest["problems"] = []) {
+  const labels = new Set<string>();
+  const ids = new Set<number>();
+  return rows.map(({ problemId, label }, index) => {
+    const name = label.trim();
+    if (!name || Array.from(name).length > 16) throw new ApiError("Invalid contest label.", "request.invalid", 400);
+    if (labels.has(name)) throw new ApiError("Duplicate contest label.", "contest.problem_label_conflict", 409);
+    if (ids.has(problemId)) throw new ApiError("Duplicate contest problem.", "contest.problem_conflict", 409);
+    labels.add(name);
+    ids.add(problemId);
+    const problem = authoredProblems.find((row) => row.id === problemId && !row.deletedAt && row.publicationStatus === "published" && row.visibility !== "private");
+    if (!problem || (problem.visibility === "contest_only" && problem.ownerUserId !== actor.id &&
+      !actor.permissions.includes("problem.manage_all") && !previous.some((entry) => entry.problemId === problemId))) {
+      throw notFound("Contest problem", problemId);
+    }
+    return { problemId, label: name, displayOrder: index + 1, title: problem.title };
+  });
+}
+
 function requireContestRoleManager(user: CurrentUser | null, contestId: number, options: { allowJudge?: boolean } = {}): CurrentUser {
   const currentUser = requireMockUser(user);
-  if (currentUser.permissions.includes("contest.manage_all") || currentUser.permissions.includes("contest.manage")) {
-    return currentUser;
-  }
-  if (options.allowJudge && currentUser.permissions.includes("contest.judge")) {
-    return currentUser;
-  }
-  if (mockContests.some((contest) => contest.id === contestId && contest.ownerUserId === currentUser.id)) {
-    return currentUser;
-  }
-  const acceptedRoles: ContestRole[] = options.allowJudge ? ["contest_manager", "contest_judge"] : ["contest_manager"];
-  const holdsScopedRole = contestRoleAssignments.some(
-    (assignment) =>
-      assignment.contestId === contestId && assignment.userId === currentUser.id && acceptedRoles.includes(assignment.role),
-  );
-  if (holdsScopedRole) {
-    return currentUser;
-  }
+  const contest = contestForViewer(storedContest(contestId), currentUser);
+  const { manage, judge } = contestCapabilities(contest, currentUser);
+  if (manage || (options.allowJudge && judge)) return currentUser;
   throw new ApiError(
     options.allowJudge ? "Contest judge access is required." : "Contest manager access is required.",
     "contest.not_allowed",
@@ -1011,6 +1209,20 @@ function requireContestRoleManager(user: CurrentUser | null, contestId: number, 
  * `submission.rejudge`, while a contest target is a contest-judge decision
  * (admin/root, the contest owner, a contest manager, or a contest judge).
  */
+function canAccessBatch(actor: CurrentUser, batch: RejudgeBatch) {
+  if (batch.problemId !== undefined) return actor.permissions.includes("submission.rejudge");
+  if (batch.contestId === undefined) return false;
+  const archivedOwner = archivedContestOwners.get(batch.contestId);
+  if (archivedOwner !== undefined) return archivedOwner === actor.id || actor.permissions.includes("contest.manage_all");
+  return contestCapabilities(contestForViewer(storedContest(batch.contestId), actor), actor).judge;
+}
+
+function requireBatchAccess(user: CurrentUser | null, batch: RejudgeBatch) {
+  const actor = requireMockUser(user);
+  if (!canAccessBatch(actor, batch)) throw new ApiError("Rejudge access denied.", "rejudge.not_allowed", 403);
+  return actor;
+}
+
 function authorizeRejudge(user: CurrentUser | null, problemId?: number, contestId?: number): CurrentUser {
   const actor = requireMockUser(user);
   if ((problemId == null) === (contestId == null)) {
@@ -1035,13 +1247,19 @@ function withScopedRoles(contest: ContestSummary, user: CurrentUser | null): Con
     userId === undefined
       ? []
       : contestRoleAssignments.filter((assignment) => assignment.contestId === contest.id && assignment.userId === userId).map((assignment) => assignment.role);
-  return { ...contest, currentUserRoles };
+  const currentUserPermissions = Array.from(new Set(currentUserRoles.flatMap((role) => rolePermissionState.get(role) ?? []))).sort();
+  const registered = registeredUsers.has(`${userId}:${contest.id}`) ||
+    (userId != null && typeof window !== "undefined" && isContestRegistered(window.localStorage, userId, contest.id));
+  return { ...contest, currentUserRoles: currentUserRoles.sort(), currentUserPermissions, registered };
 }
 
 function demoteAuthoredProblem(id: number) {
   const index = authoredProblems.findIndex((problem) => problem.id === id);
-  if (index >= 0 && authoredProblems[index].publicationStatus !== "draft") {
-    authoredProblems[index] = { ...authoredProblems[index], publicationStatus: "draft" };
+  if (index >= 0) {
+    authoredProblems[index].updatedAt = new Date().toISOString();
+    if (["in_review", "published"].includes(authoredProblems[index].publicationStatus)) {
+      authoredProblems[index].publicationStatus = "draft";
+    }
   }
 }
 
@@ -1049,17 +1267,4 @@ function demoteAuthoredProblem(id: number) {
 function mockRunStdout(stdin: string | undefined) {
   const text = stdin?.trim();
   return text ? `${text}\n` : "(demo run) hello from the mock judge\n";
-}
-
-function slugify(title: string) {
-  return title
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
-}
-
-function randomHex(length: number) {
-  let value = "";
-  while (value.length < length) value += Math.floor(Math.random() * 16).toString(16);
-  return value.slice(0, length);
 }

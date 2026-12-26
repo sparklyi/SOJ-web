@@ -26,7 +26,6 @@ export type UserResponse = {
   id: number;
   email: string;
   username: string;
-  avatar_url?: string | null;
   bio?: string | null;
   roles: UserRole[];
   permissions: Permission[];
@@ -37,23 +36,22 @@ export type UserResponse = {
 
 export type AuthResponse = {
   access_token: string;
-  refresh_token: string;
   expires_in: number;
   user: UserResponse;
 };
 
 export type ProblemDifficulty = "easy" | "medium" | "hard";
 export type ProblemVisibility = "private" | "public" | "contest_only";
-export type ProblemPublicationStatus = "draft" | "in_review" | "changes_requested" | "published" | "archived";
+export type ProblemPublicationStatus = "draft" | "in_review" | "changes_requested" | "published";
 
 export type ProblemResponse = {
   id: number;
   title: string;
-  slug: string;
   difficulty: ProblemDifficulty;
   visibility: ProblemVisibility;
   status: ProblemPublicationStatus;
-  tags: string[];
+  tags: Array<{ id: number; name: string }>;
+  deleted_at?: string | null;
   limits: {
     time_limit_ms: number;
     memory_limit_kb: number;
@@ -70,19 +68,14 @@ export type ProblemResponse = {
 
 export type ProblemStatementResponse = {
   title: string;
-  description: string;
-  input_description?: string;
-  output_description?: string;
+  content: string;
   samples: Array<{
     input: string;
     output: string;
     explanation?: string;
   }>;
-  hint?: string;
   source?: string;
   problem_id: number;
-  version: number;
-  created_at: string;
 };
 
 export type ProblemStatsResponse = {
@@ -102,12 +95,12 @@ export type TestcaseFindingResponse = {
 export type TestcaseSetResponse = {
   id: number;
   problem_id: number;
-  version: number;
   checksum_sha256: string;
   size_bytes: number;
   case_count: number;
   is_current: boolean;
-  created_at: string;
+  uploaded_at: string;
+  uploaded_by_user_id: number;
 };
 
 /**
@@ -117,11 +110,8 @@ export type TestcaseSetResponse = {
 export type UploadedTestcaseSetResponse = TestcaseSetResponse & { warnings?: TestcaseFindingResponse[] };
 
 export type ProblemCheckResponse = {
-  id: number;
   problem_id: number;
-  statement_id?: number | null;
-  testcase_set_id?: number | null;
-  status: "queued" | "running" | "completed" | "failed" | "canceled";
+  testcase_set_id?: number;
   summary: {
     case_count: number;
     finding_count: number;
@@ -132,24 +122,16 @@ export type ProblemCheckResponse = {
     zip_readable: boolean;
     valid: boolean;
   };
-  findings: Array<{
-    id: number;
-    severity: "info" | "warning" | "error";
-    code: string;
-    message: string;
-    case_index?: number | null;
-    testcase_key?: string | null;
-  }>;
-  created_at: string;
+  findings: TestcaseFindingResponse[];
 };
 
 export type ProblemAuthoringStepResponse = {
-  key: "create" | "statement" | "testcase" | "check" | "review";
+  key: "create" | "statement" | "testcase" | "review";
   status: "done" | "todo";
 };
 
 export type ProblemAuthoringFlowResponse = {
-  current_step: "create" | "statement" | "testcase" | "check" | "review" | "";
+  current_step: "create" | "statement" | "testcase" | "review" | "";
   remaining: number;
   steps: ProblemAuthoringStepResponse[];
 };
@@ -158,7 +140,6 @@ export type ProblemAuthoringStateResponse = {
   problem: ProblemResponse;
   statement?: ProblemStatementResponse | null;
   testcase_set?: TestcaseSetResponse | null;
-  latest_check?: ProblemCheckResponse | null;
   flow: ProblemAuthoringFlowResponse;
   publishable: boolean;
   blockers: Array<{ code: string; message: string; step?: ProblemAuthoringStepResponse["key"] }>;
@@ -166,18 +147,15 @@ export type ProblemAuthoringStateResponse = {
 
 export type LanguageResponse = {
   id: number;
-  engine: string;
-  engine_language_id: string;
+  slug: string;
   name: string;
-  version?: string | null;
-  compile_command?: string | null;
-  run_command?: string | null;
-  default_time_limit_ms: number;
-  default_memory_limit_kb: number;
+  time_limit_ms: number;
+  memory_limit_kb: number;
   enabled: boolean;
 };
 
 export type JudgeStatus =
+  | "frozen"
   | "queued"
   | "running"
   | "accepted"
@@ -220,37 +198,27 @@ export type SubmissionResultSummary = {
   time_ms?: number | null;
   memory_kb?: number | null;
   first_failed_case_index?: number | null;
-  first_failed_group?: string | null;
-  error_class?: string | null;
-  safe_summary?: Record<string, unknown> | null;
+  compile_output?: string;
   updated_at: string;
 };
 
 export type SubmissionCaseSummary = {
   case_index: number;
-  group_name?: string | null;
   status: JudgeStatus;
-  time_ms?: number | null;
+  time_ms: number;
   memory_kb?: number | null;
   checker_message?: string | null;
-  output_diff_summary?: string | null;
 };
 
 export type SubmissionAdminDiagnostics = {
   attempt_id: number;
-  attempt_no: number;
-  protocol_version: string;
-  judge_core_version: string;
-  judge_engine: string;
-  judge_agent_id?: string | null;
-  language_runtime?: string | null;
-  sandbox_backend?: string | null;
-  sandbox_profile?: string | null;
-  trace_id?: string | null;
-  compile_output_summary?: string | null;
-  stderr_summary?: string | null;
-  error_class?: string | null;
-  error_message?: string | null;
+  status: JudgeStatus;
+  language_runtime?: string;
+  trace_id?: string;
+  compile_output?: string;
+  error_message?: string;
+  dispatched_at?: string;
+  finished_at?: string;
 };
 
 export type RunResponse = {
@@ -272,12 +240,13 @@ export type RunResponse = {
 };
 
 export type ContestVisibility = "public" | "private";
-export type BackendContestStatus = "draft" | "published" | "running" | "ended" | "archived";
+export type BackendContestStatus = "draft" | "published" | "running" | "ended";
 
 export type ContestProblem = {
   problem_id: number;
-  alias: string;
-  sort_order: number;
+  contest_id: number;
+  label: string;
+  display_order: number;
   title?: string;
 };
 
@@ -290,23 +259,19 @@ export type ContestResponse = {
   status: BackendContestStatus;
   registered: boolean;
   current_user_roles: ContestRole[];
+  current_user_permissions: Permission[];
   start_at: string;
   end_at: string;
   freeze_at: string;
-  // Go 的 nil slice 会序列化成 null（没有 omitempty）：没有题目的比赛拿到的
-  // 就是 null，不是 []。映射层必须容忍它，不能直接展开。
-  problems: ContestProblem[] | null;
+  problems?: ContestProblem[] | null;
   created_at: string;
   updated_at: string;
 };
 
 export type ContestRegistrationResponse = {
-  id: number;
   contest_id: number;
   user_id: number;
   display_name: string;
-  email: string;
-  status: "active" | "canceled";
   registered_at: string;
 };
 
@@ -323,14 +288,14 @@ export type ScoreboardRow = {
   rank: number;
   user_id: number;
   display_name: string;
-  accepted_count: number;
+  solved_count: number;
   penalty_minutes: number;
   cells: ScoreboardCell[];
 };
 
 export type ScoreboardCell = {
   problem_id: number;
-  alias: string;
+  alias?: string;
   status: "none" | "attempted" | "accepted" | "frozen";
   attempts: number;
   frozen_attempts?: number | null;
@@ -350,10 +315,6 @@ export type LoginRequest = {
   password: string;
 };
 
-export type RefreshRequest = {
-  refresh_token: string;
-};
-
 export type SubmissionCreateRequest = {
   problem_id: number;
   language_id: number;
@@ -371,7 +332,6 @@ export type RunCreateRequest = {
 
 export type ContestRegistrationRequest = {
   display_name: string;
-  email: string;
   invite_code?: string;
 };
 
@@ -409,31 +369,28 @@ export type RejudgeBatchResponse = {
   id: number;
   problem_id?: number | null;
   contest_id?: number | null;
-  requested_by: number;
+  requested_by_user_id: number;
+  request_reason: string;
+  requested_at: string;
+  canceled_by_user_id?: number;
+  cancel_reason?: string;
+  canceled_at?: string;
   status: RejudgeBatchStatus;
-  reason: string;
   total_count: number;
   completed_count: number;
   failed_count: number;
   canceled_count: number;
-  error_message?: string | null;
-  started_at?: string | null;
-  finished_at?: string | null;
-  created_at: string;
-  updated_at: string;
+  finished_at?: string;
 };
 
 export type RejudgeBatchItemResponse = {
-  id: number;
+  attempt_id: number;
   batch_id: number;
   submission_id: number;
-  task_id: number;
-  attempt_id?: number | null;
   status: RejudgeItemStatus;
-  error_message?: string | null;
-  started_at?: string | null;
-  finished_at?: string | null;
   created_at: string;
+  dispatched_at?: string;
+  finished_at?: string;
   updated_at: string;
 };
 
@@ -465,12 +422,12 @@ export type ContestRoleAssignmentResponse = {
   user_id: number;
   username?: string;
   role: ContestRole;
-  granted_by?: number | null;
+  granted_by_user_id?: number | null;
   granted_at: string;
-  revoked_at?: string | null;
 };
 
 export type ContestRoleAssignmentPageResponse = {
+  available_roles: Array<{ code: string; display_name: string }>;
   items: ContestRoleAssignmentResponse[];
   total: number;
 };
@@ -479,12 +436,12 @@ export type RoleAssignmentResponse = {
   id: number;
   user_id: number;
   role: Role;
-  granted_by?: number | null;
+  granted_by_user_id?: number | null;
   granted_at: string;
-  revoked_at?: string | null;
 };
 
 export type UserPageResponse = {
+  available_roles: Array<{ code: string; display_name: string }>;
   items: UserResponse[];
   page: number;
   page_size: number;
@@ -492,6 +449,7 @@ export type UserPageResponse = {
 };
 
 export type UserCursorPageResponse = {
+  available_roles: Array<{ code: string; display_name: string }>;
   items: UserResponse[];
   next_cursor?: string;
 };
@@ -519,6 +477,9 @@ export type PermissionSpecResponse = {
 };
 
 export type RolePermissionResponse = {
+  id: number;
+  display_name: string;
+  is_system: boolean;
   code: Role;
   scope: "global" | "contest";
   locked: boolean;
@@ -549,18 +510,18 @@ export type ContestWriteRequest = {
   title?: string;
   description?: string | null;
   visibility?: ContestVisibility;
-  status?: BackendContestStatus;
+  status?: "draft" | "published";
   start_at?: string;
   end_at?: string;
   freeze_at?: string;
   invite_code?: string;
-  problems?: Array<{ problem_id: number; alias: string }>;
+  problems?: Array<{ problem_id: number; label: string }>;
 };
 
 export type LanguageUpdateRequest = {
   enabled?: boolean;
-  default_time_limit_ms?: number;
-  default_memory_limit_kb?: number;
+  time_limit_ms?: number;
+  memory_limit_kb?: number;
 };
 
 export type AuditEventResponse = {
@@ -569,8 +530,7 @@ export type AuditEventResponse = {
   actor_username?: string | null;
   action: string;
   object_type: string;
-  /** null for objects without a numeric id (a role carries its code in metadata). */
-  object_id: number | null;
+  object_id: number;
   reason?: string;
   metadata?: Record<string, unknown> | null;
   created_at: string;

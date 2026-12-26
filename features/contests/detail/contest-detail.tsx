@@ -14,6 +14,7 @@ import { ContestRegistration } from "./contest-registration";
 import { ContestManageEntries } from "./contest-manage-entries";
 
 type ContestDetailProps = {
+  onReload: () => void;
   contest: ContestSummary & {
     canRegister: boolean;
     canSubmit: boolean;
@@ -25,10 +26,10 @@ const statusView: Record<ContestStatus, { label: MessageKey; tone: React.Compone
   running: { label: "contests.status.running", tone: "accent" },
   frozen: { label: "contests.status.frozen", tone: "warning" },
   ended: { label: "contests.status.ended", tone: "neutral" },
-  unsealed: { label: "contests.status.unsealed", tone: "success" },
+  draft: { label: "contests.status.draft", tone: "success" },
 };
 
-export function ContestDetail({ contest }: ContestDetailProps) {
+export function ContestDetail({ contest, onReload }: ContestDetailProps) {
   const { t, locale } = useI18n();
   const status = statusView[contest.status];
   const duration = getContestDurationMinutes(contest);
@@ -78,12 +79,12 @@ export function ContestDetail({ contest }: ContestDetailProps) {
         </div>
 
         <aside className="relative z-[1] grid content-start gap-4">
-          <ContestRegistration contest={contest} />
+          <ContestRegistration contest={contest} onPrivateCancel={onReload} />
           <div className="grid grid-cols-2 gap-3">
             <RouteAction href={`/contests/${contest.id}/scoreboard`} label={t("contests.action.scoreboard")} />
             <RouteAction href={`/contests/${contest.id}/arena`} label={t("contests.action.arena")} />
-            <ContestManageEntries contestId={contest.id} />
-            {firstProblemId ? <RouteAction href={`/contests/${contest.id}/problems/${firstProblemId}`} label={t("contests.action.firstProblem")} primary /> : null}
+            <ContestManageEntries contestId={contest.id} contest={contest} onReload={onReload} />
+            {contest.canSubmit && firstProblemId ? <RouteAction href={`/contests/${contest.id}/problems/${firstProblemId}`} label={t("contests.action.firstProblem")} primary /> : null}
           </div>
         </aside>
       </section>

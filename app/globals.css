@@ -642,13 +642,13 @@ p {
   box-shadow: 0 0 20px rgb(var(--soj-success) / 0.14);
 }
 
-.soj-score-cell-wrong_answer {
+.soj-score-cell-attempted {
   border-color: rgb(var(--soj-danger) / 0.42);
   background: rgb(var(--soj-danger) / 0.09);
   color: rgb(var(--soj-danger));
 }
 
-.soj-score-cell-pending,
+.soj-score-cell-frozen,
 .soj-score-cell-partial {
   border-color: rgb(var(--soj-warning) / 0.42);
   background: rgb(var(--soj-warning) / 0.09);

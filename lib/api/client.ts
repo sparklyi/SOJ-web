@@ -11,12 +11,11 @@ type ClientOptions = {
 
 export function createApiClient(options: ClientOptions = {}): ApiClient {
   const mode = options.mode ?? getApiMode();
-  const session = browserSession();
-  // A getter keeps long-lived clients on the latest rotated browser token.
+  // A getter keeps long-lived clients on the current browser login.
   // Explicit tokens and server-side clients keep their existing behavior.
   const accessToken = options.accessToken ?? (typeof window !== "undefined" ? () => readBrowserSession()?.accessToken : undefined);
 
-  return mode === "http" ? createHttpAdapter({ accessToken }) : createMockAdapter({ currentUser: session?.user });
+  return mode === "http" ? createHttpAdapter({ accessToken }) : createMockAdapter({ currentUser: browserSession()?.user });
 }
 
 export function createBrowserApiClient(options: ClientOptions = {}): ApiClient {

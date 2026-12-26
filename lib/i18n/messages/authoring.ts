@@ -25,10 +25,10 @@ export const authoringMessages = {
   "authoring.noAuthoredProblems": { en: "No authored problems.", "zh-CN": "暂无已创建的题目。" },
   "authoring.newProblem": { en: "New problem", "zh-CN": "新建题目" },
 
-  /* 五步向导 */
+  /* 四步向导 */
   "authoring.stepsLabel": { en: "Authoring steps", "zh-CN": "出题步骤" },
-  "authoring.progress": { en: "Step {step} of 5 · {remaining} remaining", "zh-CN": "第 {step} 步 / 共 5 步 · 还剩 {remaining} 件事" },
-  "authoring.progressAllDone": { en: "Step {step} of 5 · all steps complete", "zh-CN": "第 {step} 步 / 共 5 步 · 全部完成" },
+  "authoring.progress": { en: "Step {step} of 4 · {remaining} remaining", "zh-CN": "第 {step} 步 / 共 4 步 · 还剩 {remaining} 件事" },
+  "authoring.progressAllDone": { en: "Step {step} of 4 · all steps complete", "zh-CN": "第 {step} 步 / 共 4 步 · 全部完成" },
   "authoring.stepDone": { en: "Done", "zh-CN": "已完成" },
   "authoring.stepTodo": { en: "To do", "zh-CN": "待完成" },
   "authoring.step.create": { en: "Create", "zh-CN": "建题" },
@@ -57,11 +57,9 @@ export const authoringMessages = {
   "authoring.previewEmpty": { en: "Enter content to see its preview.", "zh-CN": "输入内容后即可查看预览。" },
   "authoring.formulaError": { en: "Formula error", "zh-CN": "公式错误" },
   "authoring.statement.heading": { en: "Write the statement", "zh-CN": "撰写题面" },
-  "authoring.description": { en: "Description", "zh-CN": "描述" },
-  "authoring.inputDescription": { en: "Input description", "zh-CN": "输入描述" },
-  "authoring.outputDescription": { en: "Output description", "zh-CN": "输出描述" },
+  "authoring.content": { en: "Statement (Markdown)", "zh-CN": "题面（Markdown）" },
+  "authoring.contentHint": { en: "Include the task, input and output formats, constraints, and hints.", "zh-CN": "写明题意、输入输出格式、数据范围和提示。" },
   "authoring.source": { en: "Source", "zh-CN": "来源" },
-  "authoring.hint": { en: "Hint", "zh-CN": "提示" },
   "authoring.samples": { en: "Samples", "zh-CN": "样例" },
   "authoring.samplesHint": { en: "Each sample field is limited to 64 KiB.", "zh-CN": "样例单字段上限 64 KiB。" },
   "authoring.noSamples": { en: "No samples yet.", "zh-CN": "暂无样例。" },
@@ -106,51 +104,49 @@ export const authoringMessages = {
   "authoring.finding.storageUnreadable": { en: "The stored archive could not be read.", "zh-CN": "无法读取已存压缩包。" },
   "authoring.finding.fileIgnored": { en: "Ignored {file}.", "zh-CN": "已忽略 {file}。" },
 
-  /* ④ 校验 */
+  /* 即时校验 */
   "authoring.check.heading": { en: "Validate statement and test data", "zh-CN": "校验题面与测试数据" },
-  "authoring.check.object": { en: "Checking statement v{statement} and testcase set v{testcase}.", "zh-CN": "校验对象：题面 v{statement}、测试集 v{testcase}。" },
-  "authoring.check.none": { en: "Upload a testcase set before running a check.", "zh-CN": "请先上传测试数据再运行校验。" },
-  "authoring.check.notRun": { en: "Not checked yet. Run validation to compare the current versions.", "zh-CN": "尚未校验。请运行校验以比对当前版本。" },
-  "authoring.check.passed": { en: "The current versions passed validation.", "zh-CN": "当前版本校验通过。" },
-  "authoring.check.failed": { en: "The current versions did not pass validation.", "zh-CN": "当前版本未通过校验。" },
+  "authoring.check.object": { en: "Check the saved statement and current archive. Results are shown here until you leave this step or replace the archive.", "zh-CN": "检查已保存的题面和当前测试包。离开此步骤或替换测试包后，结果将清空。" },
+  "authoring.check.passed": { en: "Validation passed.", "zh-CN": "校验通过。" },
+  "authoring.check.failed": { en: "Validation failed.", "zh-CN": "校验未通过。" },
   "authoring.runValidation": { en: "Run validation", "zh-CN": "运行校验" },
   "authoring.cases": { en: "Cases", "zh-CN": "测试点" },
   "authoring.errors": { en: "Errors", "zh-CN": "错误" },
   "authoring.warnings": { en: "Warnings", "zh-CN": "警告" },
 
-  /* ⑤ 提审 */
+  /* ④ 提审 */
   "authoring.review.heading": { en: "Submit for review", "zh-CN": "提交审核" },
   "authoring.review.summary": { en: "Summary", "zh-CN": "摘要" },
-  "authoring.review.statement": { en: "Statement v{version}", "zh-CN": "题面 v{version}" },
-  "authoring.review.testcase": { en: "Testcase set v{version}", "zh-CN": "测试集 v{version}" },
-  "authoring.review.notChecked": { en: "Not checked yet", "zh-CN": "尚未校验" },
+  "authoring.review.permissionRequired": {
+    en: "You do not have permission to submit this problem for review.",
+    "zh-CN": "你没有提交此题审核的权限。",
+  },
   "authoring.submitReview": { en: "Submit for review", "zh-CN": "提交审核" },
   "authoring.reviewInProgress": { en: "Review in progress", "zh-CN": "审核中" },
   "authoring.published": { en: "Published", "zh-CN": "已发布" },
   "authoring.publishBlockers": { en: "Publish blockers", "zh-CN": "发布阻塞项" },
-  "authoring.validationPassed": { en: "The current statement and testcase set passed the backend validation gate.", "zh-CN": "当前题目描述和测试数据集已通过后端校验门禁。" },
+  "authoring.ready": { en: "Statement and test data are in place. The archive is verified at approval.", "zh-CN": "题面与测试数据已齐备，批准时会核验测试包。" },
 
   /* 详情区 */
   "authoring.details.title": { en: "Details", "zh-CN": "详情" },
   "authoring.details.problemId": { en: "Problem ID", "zh-CN": "题目 ID" },
   "authoring.details.owner": { en: "Owner", "zh-CN": "作者" },
-  "authoring.details.statementVersion": { en: "Statement version", "zh-CN": "题面版本" },
-  "authoring.details.testcaseVersion": { en: "Testcase version", "zh-CN": "测试集版本" },
+  "authoring.details.testcaseId": { en: "Testcase set ID", "zh-CN": "测试包 ID" },
+  "authoring.details.uploaded": { en: "Uploaded", "zh-CN": "上传时间" },
+  "authoring.details.uploader": { en: "Uploaded by", "zh-CN": "上传人" },
   "authoring.details.bytes": { en: "Bytes", "zh-CN": "字节" },
   "authoring.details.checksum": { en: "Checksum", "zh-CN": "校验和" },
   "authoring.details.created": { en: "Created", "zh-CN": "创建时间" },
   "authoring.details.updated": { en: "Updated", "zh-CN": "更新时间" },
-  "authoring.slug": { en: "Slug", "zh-CN": "短标识" },
-  "authoring.version": { en: "Version", "zh-CN": "版本" },
   "authoring.size": { en: "Size", "zh-CN": "大小" },
 
   /* 命令回执 */
-  "authoring.statementVersionSaved": { en: "Statement version saved.", "zh-CN": "题目描述版本已保存。" },
+  "authoring.statementSaved": { en: "Statement saved.", "zh-CN": "题面已保存。" },
   "authoring.testcaseArchiveUploaded": { en: "Testcase archive uploaded.", "zh-CN": "测试数据压缩包已上传。" },
-  "authoring.validationCompleted": { en: "Validation completed.", "zh-CN": "校验完成。" },
   "authoring.reviewSubmitted": { en: "Problem submitted for review.", "zh-CN": "题目已提交审核。" },
 
   /* 枚举词条 */
+  "authoring.visibility": { en: "Visibility", "zh-CN": "可见范围" },
   "authoring.visibility.private": { en: "Private", "zh-CN": "私有" },
   "authoring.visibility.public": { en: "Public", "zh-CN": "公开" },
   "authoring.visibility.contestOnly": { en: "Contest only", "zh-CN": "仅限比赛" },
@@ -158,5 +154,4 @@ export const authoringMessages = {
   "authoring.publicationStatus.inReview": { en: "In review", "zh-CN": "审核中" },
   "authoring.publicationStatus.changesRequested": { en: "Changes requested", "zh-CN": "需修改" },
   "authoring.publicationStatus.published": { en: "Published", "zh-CN": "已发布" },
-  "authoring.publicationStatus.archived": { en: "Archived", "zh-CN": "已归档" },
 } satisfies MessageCatalog;

@@ -31,7 +31,7 @@ export function ProblemManager() {
 }
 
 function ProblemManagerContent() {
-  const { status: authStatus } = useAuth();
+  const { status: authStatus, can } = useAuth();
   const { t, localize } = useI18n();
   const params = useSearchParams();
   const router = useRouter();
@@ -82,7 +82,7 @@ function ProblemManagerContent() {
             viewState.status === "auth" || viewState.status === "forbidden" ? null : (
               <div className="flex flex-wrap items-center gap-2">
                 <StatusPill tone={viewState.status === "ready" ? "accent" : "neutral"}>{managerStatusLabel(t, viewState)}</StatusPill>
-                {viewState.status === "ready" ? (
+                {viewState.status === "ready" && can("problem.create") ? (
                   <LocalizedLink href="/manage/problems/new" className={buttonVariants({ variant: "secondary", size: "md" })}>
                     <Plus aria-hidden className="h-3.5 w-3.5" />
                     {t("authoring.newProblem")}
@@ -113,7 +113,7 @@ function ProblemManagerContent() {
                         <span className="font-semibold text-soj-text">{problem.title}</span>
                         <StatusPill tone={problem.publicationStatus === "published" ? "success" : "warning"}>{t(publicationStatusMessageKey(problem.publicationStatus))}</StatusPill>
                       </div>
-                      <p className="mt-1 truncate font-mono text-xs text-soj-muted">{problem.slug}</p>
+                      <p className="mt-1 truncate font-mono text-xs text-soj-muted">#{problem.id}</p>
                     </div>
                     <span className="font-mono text-xs text-soj-accent">{t("authoring.edit")}</span>
                   </LocalizedLink>

@@ -1,32 +1,30 @@
 import { describe, expect, it } from "vitest";
 import { defaultAuthoringStep, deriveAuthoringFlow, resolveAuthoringStep, type AuthoringFlowInput } from "@/features/problems/authoring/flow";
-import type { AuthoringProblem, AuthoringStatement, AuthoringTestcaseSet, ProblemCheckRun } from "@/lib/api/types";
+import type { AuthoringProblem, AuthoringStatement, AuthoringTestcaseSet } from "@/lib/api/types";
 
 describe("authoring flow", () => {
   it("marks create done and reports statement as the first todo for a fresh problem", () => {
     const flow = deriveAuthoringFlow(input());
     expect(flow.currentStep).toBe("statement");
-    expect(flow.remaining).toBe(4);
+    expect(flow.remaining).toBe(3);
     expect(flow.steps.map((step) => `${step.key}:${step.status}`)).toEqual([
       "create:done",
       "statement:todo",
       "testcase:todo",
-      "check:todo",
       "review:todo",
     ]);
   });
 
-  it("treats a completed valid check as done only when it matches the current testcase set", () => {
-    const state = input({ statement: statement(), testcaseSet: testcaseSet(), latestCheck: check({ testcaseSetId: testcaseSet().id }) });
-    expect(deriveAuthoringFlow(state).steps.find((step) => step.key === "check")?.status).toBe("done");
-
-    const stale = input({ statement: statement(), testcaseSet: testcaseSet(), latestCheck: check({ testcaseSetId: 999 }) });
-    expect(deriveAuthoringFlow(stale).steps.find((step) => step.key === "check")?.status).toBe("todo");
+  it("is ready to submit as soon as content and an archive exist", () => {
+    const flow = deriveAuthoringFlow(input({ statement: statement(), testcaseSet: testcaseSet() }));
+    expect(flow.currentStep).toBe("review");
+    expect(flow.remaining).toBe(1);
+    expect(resolveAuthoringStep(flow, "check")).toBe("review");
   });
 
-  it("treats an invalid check as todo", () => {
-    const state = input({ statement: statement(), testcaseSet: testcaseSet(), latestCheck: check({ testcaseSetId: testcaseSet().id, valid: false }) });
-    expect(deriveAuthoringFlow(state).currentStep).toBe("check");
+  it("does not treat blank Markdown as a completed statement", () => {
+    const state = input({ statement: { ...statement(), content: "  " }, testcaseSet: testcaseSet() });
+    expect(deriveAuthoringFlow(state).currentStep).toBe("statement");
   });
 
   it("marks review done for in_review and published only", () => {
@@ -39,7 +37,6 @@ describe("authoring flow", () => {
       problem: problem({ publicationStatus: "published" }),
       statement: statement(),
       testcaseSet: testcaseSet(),
-      latestCheck: check({ testcaseSetId: testcaseSet().id }),
     });
     const flow = deriveAuthoringFlow(state);
     expect(flow.currentStep).toBe("");
@@ -64,7 +61,6 @@ function input(overrides: Partial<AuthoringFlowInput> = {}): AuthoringFlowInput 
     problem: overrides.problem ?? problem(),
     statement: overrides.statement,
     testcaseSet: overrides.testcaseSet,
-    latestCheck: overrides.latestCheck,
   };
 }
 
@@ -72,7 +68,6 @@ function problem(overrides: Partial<AuthoringProblem> = {}): AuthoringProblem {
   return {
     id: 1,
     title: "Two Sum",
-    slug: "two-sum",
     difficulty: "easy",
     visibility: "private",
     publicationStatus: "draft",
@@ -87,21 +82,9 @@ function problem(overrides: Partial<AuthoringProblem> = {}): AuthoringProblem {
 }
 
 function statement(): AuthoringStatement {
-  return { problemId: 1, version: 1, title: "Two Sum", description: "d", inputDescription: "", outputDescription: "", samples: [], hint: "", source: "" };
+  return { problemId: 1, title: "Two Sum", content: "d", samples: [], source: "" };
 }
 
 function testcaseSet(): AuthoringTestcaseSet {
-  return { id: 9, problemId: 1, version: 1, checksumSha256: "abc", sizeBytes: 10, caseCount: 2, isCurrent: true, createdAt: "2026-07-01T00:00:00Z" };
-}
-
-function check(overrides: { testcaseSetId: number; valid?: boolean }): ProblemCheckRun {
-  return {
-    id: 5,
-    problemId: 1,
-    testcaseSetId: overrides.testcaseSetId,
-    status: "completed",
-    createdAt: "2026-07-01T01:00:00Z",
-    summary: { caseCount: 2, findingCount: 0, errorCount: 0, warningCount: 0, infoCount: 0, storageReadable: true, zipReadable: true, valid: overrides.valid ?? true },
-    findings: [],
-  };
+  return { id: 9, problemId: 1, checksumSha256: "abc", sizeBytes: 10, caseCount: 2, isCurrent: true, uploadedByUserId: 7, uploadedAt: "2026-07-01T00:00:00Z" };
 }

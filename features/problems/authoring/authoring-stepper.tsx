@@ -13,7 +13,7 @@ type AuthoringStepperProps = {
 };
 
 /**
- * 五步导航。自由跳转、没有硬门禁：后端 flow 只描述「哪一步还没做」，
+ * 四步导航。自由跳转、没有硬门禁：后端 flow 只描述「哪一步还没做」，
  * 不阻止作者回看已完成的题面或提前上传测试包。
  */
 export function AuthoringStepper({ flow, current, onSelect }: AuthoringStepperProps) {

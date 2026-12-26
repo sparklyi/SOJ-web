@@ -13,7 +13,6 @@ describe("auth session boundary", () => {
 
     expect(restoreSession(store, now)).toMatchObject({
       accessToken: expect.stringContaining("mock-access-"),
-      refreshToken: expect.stringContaining("mock-refresh-"),
       user: { handle: "lin-chen" },
       expiresAt: "2026-07-07T22:00:00.000Z",
     });
@@ -23,13 +22,13 @@ describe("auth session boundary", () => {
     expect(restoreSession(createMemorySessionStore())).toBeNull();
   });
 
-  it("keeps the refresh credential when an access session expires", () => {
+  it("removes expired credentials", () => {
     const now = new Date("2026-07-07T10:00:00Z");
     const session = createMockSession(mockUser, new Date("2026-07-06T10:00:00Z"));
     const store = createMemorySessionStore(session);
 
     expect(restoreSession(store, now)).toBeNull();
-    expect(JSON.parse(store.getItem("soj.session")!).refreshToken).toBe(session.refreshToken);
+    expect(store.getItem("soj.session")).toBeNull();
   });
 
   it("clears sessions missing token fields", () => {
@@ -53,7 +52,6 @@ describe("auth session boundary", () => {
       "soj.session",
       JSON.stringify({
         accessToken: "access-token",
-        refreshToken: "refresh-token",
         user: mockUser,
         expiresAt: "not-a-date",
       }),
@@ -72,28 +70,27 @@ describe("auth session boundary", () => {
     expect(restoreSession(store)).toBeNull();
   });
 
-  it("keeps sessions whose user carries contest-scoped roles", () => {
+  it("accepts custom role codes", () => {
     const now = new Date("2026-07-07T10:00:00Z");
     const session = createMockSession(
       {
         ...mockUser,
-        roles: ["user", "contest_manager"],
-        permissions: permissionsForRoles("user", "contest_manager"),
+        roles: ["user", "club_author"],
+        permissions: permissionsForRoles("user"),
       },
       now,
     );
     const store = createMemorySessionStore(session);
 
     expect(restoreSession(store, now)).toMatchObject({
-      user: { roles: ["user", "contest_manager"] },
+      user: { roles: ["user", "club_author"] },
     });
   });
 
-  it("clears sessions carrying an unknown role", () => {
+  it("clears sessions carrying an invalid role code", () => {
     const store = createMemorySessionStore({
       accessToken: "access-token",
-      refreshToken: "refresh-token",
-      user: { ...mockUser, roles: ["user", "intruder"] as never },
+      user: { ...mockUser, roles: ["user", "invalid role"] as never },
       expiresAt: "2026-07-07T22:00:00.000Z",
     });
 

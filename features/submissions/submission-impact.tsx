@@ -12,18 +12,13 @@ type SubmissionWithState = SubmissionSummary & {
 };
 
 function buildImpactItems(submission: SubmissionWithState, t: Translator): MetricFeedItem[] {
-  const state = submission.status === "accepted" ? t("submissions.impact.solved") : submission.displayState.terminal ? t("submissions.impact.notSolved") : t("submissions.impact.notFinal");
-  const stateTone = submission.status === "accepted" ? "success" : submission.displayState.terminal ? "danger" : "neutral";
-  const penaltyLabel = submission.contestImpact?.penalty
-    ? submission.status === "accepted"
-      ? t("submissions.impact.penaltyImpact")
-      : t("submissions.impact.penaltyRisk")
-    : t("submissions.impact.penaltyStatus");
+  const verdict = submission.result?.status ?? submission.status;
+  const pending = !submission.displayState.terminal || verdict === "frozen" || verdict === "system_error" || verdict === "canceled";
+  const solved = verdict === "accepted";
+  const state = solved ? t("submissions.impact.solved") : !submission.result && pending ? t("submissions.impact.notFinal") : t("submissions.impact.notSolved");
   return [
     { id: "contest", label: t("submissions.page.contest"), value: submission.contestTitle ?? `Contest #${submission.contestId}`, tone: "accent" },
-    { id: "state", label: t("submissions.impact.acceptedState"), value: state, tone: stateTone },
-    { id: "penalty", label: penaltyLabel, value: submission.contestImpact?.penalty ?? t("submissions.value.notProvided"), tone: submission.contestImpact?.penalty ? "warning" : "neutral" },
-    { id: "rank", label: t("submissions.impact.rankMovement"), value: submission.contestImpact?.rankMovement ?? t("submissions.value.notProvided"), tone: submission.contestImpact?.rankMovement ? "success" : "neutral" },
+    { id: "state", label: t("submissions.impact.acceptedState"), value: state, tone: solved ? "success" : "neutral" },
   ];
 }
 

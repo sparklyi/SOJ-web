@@ -64,7 +64,7 @@ test("admin creates and archives a contest", async ({ page }) => {
   const row = page.getByRole("row").filter({ hasText: "E2E Round" });
   await row.getByRole("button", { name: "Archive" }).click();
   await expect(page.getByText("Contest archived.")).toBeVisible();
-  await expect(row.getByText("Archived")).toBeVisible();
+  await expect(row).toHaveCount(0);
 });
 
 test("admin disables and re-enables a user", async ({ page }) => {

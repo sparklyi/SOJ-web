@@ -17,7 +17,7 @@ import { AuthoringDetails } from "./authoring-details";
 import { AuthoringStepper } from "./authoring-stepper";
 import { AUTHORING_STEP_KEYS, resolveAuthoringStep } from "./flow";
 import { publicationStatusMessageKey } from "./publication-status";
-import { CheckStep } from "./steps/check-step";
+import { ProblemValidation } from "./steps/problem-validation";
 import { CreateStep } from "./steps/create-step";
 import { ReviewStep } from "./steps/review-step";
 import { StatementStep } from "./steps/statement-step";
@@ -43,7 +43,7 @@ type ProblemWizardProps = {
 
 export function ProblemWizard({ problemId, initialStep }: ProblemWizardProps) {
   const router = useRouter();
-  const { status: authStatus } = useAuth();
+  const { status: authStatus, can } = useAuth();
   const { t, localize } = useI18n();
   const [state, setState] = useState<LoadState>({ status: "loading" });
   const [busy, setBusy] = useState(false);
@@ -57,8 +57,9 @@ export function ProblemWizard({ problemId, initialStep }: ProblemWizardProps) {
     setState({ status: "ready", data });
   }, [problemId]);
 
+  const needsLoad = state.status !== "ready" || state.data.problem.id !== problemId;
   useEffect(() => {
-    if (authStatus !== "authenticated" || !problemId) return;
+    if (authStatus !== "authenticated" || !problemId || !needsLoad) return;
     let active = true;
 
     async function start() {
@@ -73,7 +74,7 @@ export function ProblemWizard({ problemId, initialStep }: ProblemWizardProps) {
     return () => {
       active = false;
     };
-  }, [authStatus, problemId, load, t]);
+  }, [authStatus, problemId, needsLoad, load, t]);
 
   const client = useMemo(() => createBrowserApiClient().problems, []);
 
@@ -152,6 +153,7 @@ export function ProblemWizard({ problemId, initialStep }: ProblemWizardProps) {
 
   /* ---------- 新建模式：只有第一步建题 ---------- */
   if (!problemId) {
+    if (!can("problem.create")) return <GateShell title={t("authoring.accessRequired")} />;
     return (
       <PageShell>
         <div className="grid gap-6">
@@ -183,11 +185,11 @@ export function ProblemWizard({ problemId, initialStep }: ProblemWizardProps) {
         <PageHeader
           eyebrow={t("authoring.console")}
           title={data.problem.title}
-          description={`${data.problem.slug} / P${data.problem.id}`}
+          description={`P${data.problem.id}`}
           actions={
             <div className="flex flex-wrap items-center gap-2">
               <StatusPill tone={data.problem.publicationStatus === "published" ? "success" : "warning"}>{t(publicationStatusMessageKey(data.problem.publicationStatus))}</StatusPill>
-              {data.problem.publicationStatus === "published" ? <LocalizedLink className="text-sm text-soj-accent" href={`/problems/${data.problem.id}`}>{t("authoring.openProblem")}</LocalizedLink> : null}
+              {data.problem.publicationStatus === "published" && data.problem.visibility === "public" ? <LocalizedLink className="text-sm text-soj-accent" href={`/problems/${data.problem.id}`}>{t("authoring.openProblem")}</LocalizedLink> : null}
               <LocalizedLink className="text-sm text-soj-accent" href="/manage/problems">{t("authoring.ownedProblems")}</LocalizedLink>
             </div>
           }
@@ -198,13 +200,17 @@ export function ProblemWizard({ problemId, initialStep }: ProblemWizardProps) {
         {message ? <Message tone={message.tone}>{message.text}</Message> : null}
 
         {currentStep === "statement" ? (
-          <StatementStep statement={data.statement} busy={busy} onSave={(input: ProblemStatementInput) => command(() => client.saveStatement(data.problem.id, input), "authoring.statementVersionSaved")} />
+          <StatementStep statement={data.statement} busy={busy} onSave={(input: ProblemStatementInput) => command(() => client.saveStatement(data.problem.id, input), "authoring.statementSaved")} />
         ) : null}
-        {currentStep === "testcase" ? <TestcaseStep testcaseSet={data.testcaseSet} findings={findings} warnings={warnings} busy={busy} onUpload={upload} /> : null}
-        {currentStep === "check" ? <CheckStep state={data} busy={busy} onRun={() => command(() => client.runCheck(data.problem.id), "authoring.validationCompleted")} /> : null}
+        {currentStep === "testcase" ? (
+          <>
+            <TestcaseStep testcaseSet={data.testcaseSet} findings={findings} warnings={warnings} busy={busy} onUpload={upload} />
+            <ProblemValidation key={data.testcaseSet?.id ?? "empty"} problemId={data.problem.id} busy={busy} onBusyChange={setBusy} />
+          </>
+        ) : null}
         {currentStep === "review" ? <ReviewStep state={data} busy={busy} onSubmit={() => command(() => client.submitReview(data.problem.id), "authoring.reviewSubmitted")} /> : null}
 
-        <AuthoringDetails problem={data.problem} statement={data.statement} testcaseSet={data.testcaseSet} />
+        <AuthoringDetails problem={data.problem} testcaseSet={data.testcaseSet} />
       </div>
     </PageShell>
   );

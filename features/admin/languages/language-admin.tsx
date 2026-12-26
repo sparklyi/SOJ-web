@@ -110,11 +110,10 @@ function LanguageTable() {
             <TableRow key={language.id}>
               <TableCell>
                 <span className="text-sm text-soj-text">{language.name}</span>
-                {language.version ? <span className="ml-2 font-mono text-xs text-soj-muted">{language.version}</span> : null}
-                <span className="mt-0.5 block font-mono text-xs text-soj-faint">{language.engineLanguageId}</span>
+                <span className="mt-0.5 block font-mono text-xs text-soj-faint">{language.slug}</span>
               </TableCell>
               <TableCell className="font-mono text-xs text-soj-muted">
-                {language.defaultTimeLimitMs} ms · {Math.round(language.defaultMemoryLimitKb / 1024)} MB
+                {language.timeLimitMs} ms · {Math.round(language.memoryLimitKb / 1024)} MB
               </TableCell>
               <TableCell>
                 <StatusPill tone={language.enabled ? "success" : "warning"}>

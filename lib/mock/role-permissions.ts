@@ -1,4 +1,4 @@
-import { isContestRole, permissions, type Permission, type Role } from "@/lib/auth/permissions";
+import { permissions, type Permission, type Role } from "@/lib/auth/permissions";
 import type { PermissionCatalogEntry, PermissionScope } from "@/lib/api/types";
 
 /**
@@ -7,31 +7,40 @@ import type { PermissionCatalogEntry, PermissionScope } from "@/lib/api/types";
  * The running app answers `can()` from the server-issued `user.permissions`
  * list and reads the directory from `GET /admin/roles`, so this table exists
  * solely to build fixture sessions and to let the mock adapter exercise the
- * same authorization decisions as the backend. Nothing outside `lib/mock` and
- * the tests may import it.
+ * same authorization decisions as the backend. Only mock code and tests use it.
  */
-const rolePermissions: Record<Role, readonly Permission[]> = {
+const contestScopedPermissions: readonly Permission[] = ["contest.read", "contest.manage", "contest.judge"];
+const globalPermissions = permissions.filter((permission) => !contestScopedPermissions.includes(permission));
+const globalGrants = {
   user: [],
   author: ["problem.create", "problem.edit_own", "problem.submit_review"],
   reviewer: ["problem.review", "problem.publish"],
   operator: ["submission.rejudge", "judge.inspect"],
-  admin: permissions,
-  root: permissions,
+  admin: globalPermissions,
+  root: globalPermissions,
+} satisfies Record<string, Permission[]>;
+
+const contestGrants = {
   contest_staff: ["contest.read"],
   contest_manager: ["contest.read", "contest.manage"],
   contest_judge: ["contest.read", "contest.judge"],
-};
+} satisfies Record<string, Permission[]>;
+
+export const globalRoles = Object.keys(globalGrants);
+export const contestRoles = Object.keys(contestGrants);
+export const roles = [...globalRoles, ...contestRoles];
+const rolePermissions = new Map<Role, readonly Permission[]>(Object.entries({ ...globalGrants, ...contestGrants }));
 
 export function permissionsForRoles(...userRoles: Role[]): Permission[] {
-  return permissions.filter((permission) => userRoles.some((role) => rolePermissions[role].includes(permission)));
+  return permissions.filter((permission) => userRoles.some((role) => rolePermissions.get(role)?.includes(permission)));
 }
 
 /** The default permission set of one role, in directory order. */
 export function permissionsForRole(role: Role): Permission[] {
-  return [...rolePermissions[role]];
+  return [...(rolePermissions.get(role) ?? [])];
 }
 
-/** admin/root always hold the whole directory and are not editable in the matrix. */
+/** admin/root start with all global permissions and are not editable in the matrix. */
 export const lockedRoles: readonly Role[] = ["admin", "root"];
 
 /**
@@ -76,14 +85,12 @@ const permissionConsumers: Record<Permission, string> = {
  * contest.create and contest.manage_all are global capabilities (no single
  * contest context), so global roles may hold them.
  */
-const contestScopedPermissions: readonly Permission[] = ["contest.read", "contest.manage", "contest.judge"];
-
 export function permissionScope(code: Permission): PermissionScope {
   return contestScopedPermissions.includes(code) ? "contest" : "global";
 }
 
 export function roleScope(role: Role): PermissionScope {
-  return isContestRole(role) ? "contest" : "global";
+  return contestRoles.includes(role) ? "contest" : "global";
 }
 
 /** The permission directory as served by `GET /admin/roles`, in catalog order. */

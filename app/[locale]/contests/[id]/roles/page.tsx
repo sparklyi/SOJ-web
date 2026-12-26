@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { parsePositiveId } from "@/lib/domain/id";
 import { ContestRoleManager } from "@/features/contests/role-manager";
 
 type ContestRolesRouteProps = {
@@ -7,9 +8,9 @@ type ContestRolesRouteProps = {
 
 export default async function ContestRolesRoute({ params }: ContestRolesRouteProps) {
   const { id } = await params;
-  const contestId = Number(id);
+  const contestId = parsePositiveId(id);
 
-  if (!Number.isInteger(contestId)) {
+  if (contestId === null) {
     notFound();
   }
 

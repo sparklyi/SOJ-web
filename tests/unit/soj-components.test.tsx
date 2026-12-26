@@ -178,7 +178,7 @@ describe("soj product components", () => {
     renderWithLocale(
       <ContestRegistration
         contest={{
-          ...buildContest({ id: 88, status: "scheduled", registered: false }),
+          ...buildContest({ id: 88, status: "scheduled", registered: false, visibility: "private" }),
           canRegister: true,
           canSubmit: false,
         }}
@@ -190,14 +190,14 @@ describe("soj product components", () => {
     expect(contestsRegister).not.toHaveBeenCalled();
   });
 
-  it("posts contest registration with saved session and shows enter contest", async () => {
+  it("posts the display name and private invite and offers cancellation before start", async () => {
     process.env.NEXT_PUBLIC_SOJ_API_MODE = "http";
-    contestsRegister.mockResolvedValue({ id: 9 });
+    contestsRegister.mockResolvedValue({ contestId: 88, userId: 7, displayName: "Lin", registeredAt: new Date().toISOString() });
     saveSession(window.localStorage, createMockSession(mockUser));
     renderWithLocale(
       <ContestRegistration
         contest={{
-          ...buildContest({ id: 88, status: "scheduled", registered: false }),
+          ...buildContest({ id: 88, status: "scheduled", registered: false, visibility: "private" }),
           canRegister: true,
           canSubmit: false,
         }}
@@ -205,18 +205,17 @@ describe("soj product components", () => {
     );
 
     fireEvent.change(screen.getByLabelText("Display name"), { target: { value: "  Lin  " } });
-    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "  lin@example.com  " } });
+    expect(screen.queryByLabelText("Email")).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Invite code"), { target: { value: "INVITE-7" } });
     fireEvent.click(screen.getByRole("button", { name: "Register" }));
 
     await waitFor(() => {
       expect(contestsRegister).toHaveBeenCalledWith(88, {
         displayName: "Lin",
-        email: "lin@example.com",
         inviteCode: "INVITE-7",
       });
     });
-    expect(await screen.findByRole("link", { name: "Enter contest" })).toHaveAttribute("href", "/en/contests/88/problems/1");
+    expect(await screen.findByRole("button", { name: "Cancel registration" })).toBeEnabled();
   });
 
   it("posts edited contest source with contest context when signed in", async () => {

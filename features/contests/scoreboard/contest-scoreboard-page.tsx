@@ -12,25 +12,27 @@ type ContestScoreboardPageProps = {
   scoreboard: ScoreboardModel;
 };
 
-// 非判定态的单元格词条（无提交 / 等待中）。判定态用通用短码，见 acmCellLabel。
-const statusLabel: Record<"none" | "pending", MessageKey> = {
+const statusLabel: Record<Exclude<ScoreboardProblemCell["status"], "accepted">, MessageKey> = {
   none: "contests.scoreboard.noRun",
-  pending: "status.pending",
+  attempted: "contests.scoreboard.attempted",
+  frozen: "contests.scoreboard.hidden",
 };
 
 export function ContestScoreboardPage({ contest, scoreboard }: ContestScoreboardPageProps) {
   const { t } = useI18n();
-  const problemColumns = scoreboard.rows[0]?.problems ?? [];
+  const problemColumns = scoreboard.problems ?? scoreboard.rows[0]?.problems ?? contest.problems;
   const leader = scoreboard.rows[0];
   const movementTotal = scoreboard.rows.reduce((sum, row) => sum + Math.abs(row.movement ?? 0), 0);
-  const frozen = scoreboard.view === "frozen" || contest.status === "frozen";
+  const final = scoreboard.view === "final";
+  const frozen = scoreboard.view ? scoreboard.view === "frozen" : contest.status === "frozen";
+  const hasMovement = scoreboard.rows.some((row) => row.movement !== undefined);
 
   return (
     <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-6">
       <section className="soj-scoreboard-stage soj-enter grid gap-6 p-5 md:p-7 lg:grid-cols-[minmax(0,1fr)_380px]">
         <div className="relative z-[1] min-w-0">
           <div className="flex flex-wrap items-center gap-3">
-            <StatusPill tone={frozen ? "warning" : "accent"}>{frozen ? t("contests.scoreboard.frozen") : t("contests.scoreboard.live")}</StatusPill>
+            <StatusPill tone={frozen ? "warning" : "accent"}>{final ? t("contests.scoreboard.final") : frozen ? t("contests.scoreboard.frozen") : t("contests.scoreboard.live")}</StatusPill>
             <StatusPill tone="neutral">{t("status.acm")}</StatusPill>
           </div>
           <h1 className="mt-5 max-w-4xl text-5xl font-semibold leading-none tracking-tight md:text-7xl">{t("contests.scoreboard.title")}</h1>
@@ -38,8 +40,8 @@ export function ContestScoreboardPage({ contest, scoreboard }: ContestScoreboard
             {t("contests.scoreboard.description", { contest: contest.title })}
           </p>
           <div className="mt-7 grid max-w-4xl grid-cols-2 gap-3 md:grid-cols-4">
-            <ScoreMetric label={t("contests.scoreboard.freezeStatus")} value={frozen ? t("contests.state.active") : t("status.open")} tone={frozen ? "warning" : "accent"} />
-            <ScoreMetric label={t("contests.scoreboard.rankMovement")} value={`${movementTotal}`} tone={movementTotal > 0 ? "accent" : "muted"} />
+            {!final ? <ScoreMetric label={t("contests.scoreboard.freezeStatus")} value={frozen ? t("contests.state.active") : t("status.open")} tone={frozen ? "warning" : "accent"} /> : null}
+            {hasMovement ? <ScoreMetric label={t("contests.scoreboard.rankMovement")} value={`${movementTotal}`} tone={movementTotal > 0 ? "accent" : "muted"} /> : null}
             <ScoreMetric label={t("contests.metric.problems")} value={String(problemColumns.length)} />
             <ScoreMetric label={t("contests.scoreboard.teams")} value={String(scoreboard.rows.length)} />
           </div>
@@ -53,7 +55,7 @@ export function ContestScoreboardPage({ contest, scoreboard }: ContestScoreboard
                 <div className="font-mono text-5xl font-semibold leading-none text-soj-accent">{leader?.rank ?? "-"}</div>
                 <div className="mt-2 text-xl font-semibold text-soj-text">{leader?.handle ?? t("contests.scoreboard.noRank")}</div>
               </div>
-              {leader ? <RankMovement delta={leader.movement ?? 0} /> : null}
+              {leader?.movement !== undefined ? <RankMovement delta={leader.movement} /> : null}
             </div>
           </div>
           <div className="grid grid-cols-2 gap-3">
@@ -82,8 +84,8 @@ export function ContestScoreboardPage({ contest, scoreboard }: ContestScoreboard
                 <th className="px-4 py-3 font-medium">{t("scoreboard.solved")}</th>
                 <th className="px-4 py-3 font-medium">{t("scoreboard.penalty")}</th>
                 {problemColumns.map((problem) => (
-                  <th key={problem.alias} className="px-3 py-3 text-center font-medium">
-                    {problem.alias}
+                  <th key={problem.label} className="px-3 py-3 text-center font-medium">
+                    {problem.label}
                   </th>
                 ))}
               </tr>
@@ -103,7 +105,7 @@ export function ContestScoreboardPage({ contest, scoreboard }: ContestScoreboard
                   <td className="px-4 py-4 font-mono text-lg text-soj-accent">{row.solved}</td>
                   <td className="px-4 py-4 font-mono">{row.penalty}</td>
                   {row.problems.map((problem) => (
-                    <td key={`${row.id}-${problem.alias}`} className="px-3 py-4 text-center">
+                    <td key={`${row.id}-${problem.label}`} className="px-3 py-4 text-center">
                       <ProblemCell problem={problem} t={t} />
                     </td>
                   ))}
@@ -142,11 +144,8 @@ function ProblemCell({ problem, t }: { problem: ScoreboardProblemCell; t: (key: 
 }
 
 function acmCellLabel(problem: ScoreboardProblemCell, t: (key: MessageKey) => string) {
-  // 判定用 OJ 通用短码：AC / WA。榜单格子窄，且这两个词本来就跨语言通用。
-  const label = problem.status === "accepted" ? "AC" : problem.status === "wrong_answer" ? "WA" : t(statusLabel[problem.status]);
-  if (problem.status === "accepted") {
-    return `${label} ${problem.penalty ?? 0}`;
-  }
-  if (problem.attempts) return `${label} ${problem.attempts}`;
-  return label;
+  if (problem.status === "accepted") return `AC ${problem.penalty ?? 0}`;
+  const label = t(statusLabel[problem.status]);
+  const count = problem.status === "frozen" ? problem.frozenAttempts : problem.attempts;
+  return count ? `${label} ${count}` : label;
 }

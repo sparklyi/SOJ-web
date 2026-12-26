@@ -1,6 +1,7 @@
 import { SessionGate } from "@/components/auth/session-gate";
 import { PageShell } from "@/components/layout/page-shell";
 import { ContestListClient } from "@/features/contests/detail/contest-list-client";
+import { ContestInviteEntry } from "@/features/contests/detail/contest-registration";
 
 /**
  * 赛事列表页。
@@ -13,6 +14,7 @@ export default function ContestsPage() {
   return (
     <PageShell>
       <SessionGate>
+        <ContestInviteEntry />
         <ContestListClient />
       </SessionGate>
     </PageShell>

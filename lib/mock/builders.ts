@@ -1,3 +1,4 @@
+import { ApiError } from "@/lib/api/errors";
 import type { ContestSummary, ProblemDetail, SubmissionSummary } from "@/lib/api/types";
 import type { AcmScoreboardRow } from "@/lib/domain/scoreboard";
 
@@ -30,18 +31,23 @@ export function minutesFromNow(minutes: number) {
   return new Date(hourAnchor() + minutes * 60_000).toISOString();
 }
 
-/**
- * 标题 → 短标识。
- *
- * 旧实现把 slug 写死成 `shortest-path-${id}`，于是「Cache Relay」的地址栏里
- * 写着 shortest-path-2、「Frozen Matrix」写着 shortest-path-3。伪造的痕迹
- * 不在配色里，就在这种地方——用户点开一道题，看到的短标识和题名毫无关系。
- */
-function slugify(title: string) {
-  return title
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
+const tagCatalog = new Map<string, { id: number; name: string }>();
+
+export function mockTags(names: string[]) {
+  const keys = new Set<string>();
+  const normalized = names.map((raw) => {
+    const name = raw.trim();
+    const key = name.toLowerCase();
+    if (!name) throw new ApiError("Tag name is required.", "tag.name_required", 400);
+    if (name.includes("\0") || Array.from(name).length > 64) throw new ApiError("Invalid tag name.", "tag.name_invalid", 400);
+    if (keys.has(key)) throw new ApiError("Duplicate tag name.", "tag.duplicate", 400);
+    keys.add(key);
+    return { name, key };
+  });
+  return normalized.map(({ name, key }) => {
+    if (!tagCatalog.has(key)) tagCatalog.set(key, { id: tagCatalog.size + 1, name });
+    return tagCatalog.get(key)!;
+  });
 }
 
 export function buildProblem(overrides: Partial<ProblemDetail> = {}): ProblemDetail {
@@ -50,21 +56,17 @@ export function buildProblem(overrides: Partial<ProblemDetail> = {}): ProblemDet
   return {
     id,
     title,
-    slug: slugify(title) || `problem-${id}`,
     difficulty: "medium",
-    tags: ["graphs", "shortest-path"],
+    tags: mockTags(["graphs", "shortest-path"]),
     status: "todo",
     acceptedCount: 184 + id,
     submissionCount: 421 + id * 3,
-    statement:
-      "在带权有向图中，求两个结点之间的最小代价路径。若 $u \\to v$ 的边权为 $w$，代价即路径上边权之和。",
-    input: "第一行两个整数 $n$ 和 $m$。接下来 $m$ 行，每行一条带权有向边。",
-    output: "输出从源点到目标点的最小代价。若不可达，输出 `-1`；数据保证 $1 \\le w \\le 10^9$。",
-    examples: [
+    content:
+      "在带权有向图中，求两个结点之间的最小代价路径。若 $u \\to v$ 的边权为 $w$，代价即路径上边权之和。\n\n## Input\n\n第一行两个整数 $n$ 和 $m$。接下来 $m$ 行，每行一条带权有向边。\n\n## Output\n\n输出从源点到目标点的最小代价。若不可达，输出 `-1`；数据保证 $1 \\le w \\le 10^9$。\n\n## Constraints\n\n- $1 \\le n \\le 200000$\n- $1 \\le m \\le 400000$",
+    samples: [
       { input: "4 4\n1 2 5\n2 4 7\n1 3 2\n3 4 4", output: "6" },
       { input: "3 2\n1 2 10\n2 3 5", output: "15" },
     ],
-    constraints: ["1 <= n <= 200000", "1 <= m <= 400000"],
     timeLimitMs: 1000,
     memoryLimitKb: 262144,
     ...overrides,
@@ -84,10 +86,12 @@ export function buildContest(overrides: Partial<ContestSummary> = {}): ContestSu
     freezeAt: at(1),
     registered: true,
     currentUserRoles: [],
+    currentUserPermissions: [],
+    visibility: "public",
     problems: [
-      { problemId: 1, alias: "A", title: "Shortest Path" },
-      { problemId: 2, alias: "B", title: "Cache Relay" },
-      { problemId: 3, alias: "C", title: "Frozen Matrix" },
+      { problemId: 1, label: "A", displayOrder: 1, title: "Shortest Path" },
+      { problemId: 2, label: "B", displayOrder: 2, title: "Cache Relay" },
+      { problemId: 3, label: "C", displayOrder: 3, title: "Frozen Matrix" },
     ],
     ...overrides,
   };
@@ -120,9 +124,9 @@ export function buildAcmScoreboardRow(overrides: Partial<AcmScoreboardRow> = {})
     penalty: 42,
     movement: 2,
     problems: [
-      { problemId: 1, alias: "A", status: "accepted", attempts: 1, penalty: 42 },
-      { problemId: 2, alias: "B", status: "wrong_answer", attempts: 2 },
-      { problemId: 3, alias: "C", status: "pending", attempts: 1 },
+      { problemId: 1, label: "A", status: "accepted", attempts: 1, penalty: 42 },
+      { problemId: 2, label: "B", status: "attempted", attempts: 2 },
+      { problemId: 3, label: "C", status: "frozen", attempts: 1 },
     ],
     ...overrides,
   };

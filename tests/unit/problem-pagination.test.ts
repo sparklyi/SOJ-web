@@ -7,7 +7,7 @@ import { parseProblemFilter } from "@/lib/domain/problem";
 afterEach(() => vi.unstubAllGlobals());
 
 function problem(id: number) {
-  return { id, title: `Problem ${id}`, slug: `problem-${id}`, difficulty: "easy", tags: [], status: "published", visibility: "public", owner_user_id: 7, limits: { time_limit_ms: 1000, memory_limit_kb: 262144 }, created_at: "2026-10-01T00:00:00Z", updated_at: "2026-10-01T00:00:00Z", accepted_count: 0, submission_count: 0 };
+  return { id, title: `Problem ${id}`, difficulty: "easy", tags: [], status: "published", visibility: "public", owner_user_id: 7, limits: { time_limit_ms: 1000, memory_limit_kb: 262144 }, created_at: "2026-10-01T00:00:00Z", updated_at: "2026-10-01T00:00:00Z", accepted_count: 0, submission_count: 0 };
 }
 
 function pagedFetch(total: number) {
@@ -52,8 +52,8 @@ describe("server-paged problem lists", () => {
   it("delegates keyword, difficulty and tag filters to the server", async () => {
     const fetchMock = vi.fn(async () => Response.json({ data: { items: [problem(150)], total: 1 }, error: null }));
     vi.stubGlobal("fetch", fetchMock);
-    const result = await listProblems({ query: "Problem 150", difficulty: "hard", tag: "later-page", page: 1, pageSize: 20 }, createHttpAdapter());
-    expect(fetchMock).toHaveBeenCalledWith("http://localhost:8080/api/v1/problems?page=1&page_size=20&keyword=Problem+150&difficulty=hard&tag=later-page", { cache: "no-store" });
+    const result = await listProblems({ query: "Problem 150", difficulty: "hard", tagId: 22, page: 1, pageSize: 20 }, createHttpAdapter());
+    expect(fetchMock).toHaveBeenCalledWith("http://localhost:8080/api/v1/problems?page=1&page_size=20&keyword=Problem+150&difficulty=hard&tag_id=22", { cache: "no-store" });
     expect(result.items[0].id).toBe(150);
     expect(result.total).toBe(1);
   });
@@ -77,8 +77,8 @@ describe("server-paged problem lists", () => {
     expect(second.items).toHaveLength(2);
     expect(first.total).toBe(second.total);
     expect(first.items.map((item) => item.id)).not.toEqual(second.items.map((item) => item.id));
-    const result = await client.problems.list({ tag: "graphs", pageSize: 1 });
-    expect(result.items.every((item) => item.tags.includes("graphs"))).toBe(true);
+    const result = await client.problems.list({ tagId: first.items[0].tags[0].id, pageSize: 1 });
+    expect(result.items.every((item) => item.tags.some((tag) => tag.name === "graphs"))).toBe(true);
     expect(result.total).toBeGreaterThan(0);
   });
 
@@ -87,6 +87,6 @@ describe("server-paged problem lists", () => {
   });
 
   it("restores page, size and filters from a direct URL", () => {
-    expect(parseProblemFilter({ q: " DP ", difficulty: "hard", tag: "graphs", page: "3", page_size: "50" })).toEqual({ query: "DP", difficulty: "hard", tag: "graphs", page: 3, pageSize: 50 });
+    expect(parseProblemFilter({ q: " DP ", difficulty: "hard", tag_id: "11", page: "3", page_size: "50" })).toEqual({ query: "DP", difficulty: "hard", tagId: 11, page: 3, pageSize: 50 });
   });
 });

@@ -5,9 +5,8 @@ import { RolePermissionMatrix } from "@/features/admin/roles/role-permission-mat
 import type { CurrentUser, RolePermissionMatrix as RolePermissionMatrixModel } from "@/lib/api/types";
 import { ApiError } from "@/lib/api/errors";
 import { createMockSession, saveSession } from "@/lib/auth/session";
-import { roles } from "@/lib/auth/permissions";
 import { mockAdminUser } from "@/lib/mock/fixtures";
-import { lockedRoles, permissionCatalog, permissionsForRole, roleScope } from "@/lib/mock/role-permissions";
+import { lockedRoles, permissionCatalog, permissionsForRole, roles, roleScope } from "@/lib/mock/role-permissions";
 
 const mocks = vi.hoisted(() => ({
   me: vi.fn(),
@@ -26,11 +25,12 @@ function matrixFixture(): RolePermissionMatrixModel {
   const catalog = permissionCatalog();
   return {
     permissions: catalog,
-    roles: roles.map((role) => ({
+    roles: roles.map((role, index) => ({
+      id: index + 1, displayName: role, isSystem: true,
       code: role,
       scope: roleScope(role),
       locked: lockedRoles.includes(role),
-      permissions: lockedRoles.includes(role) ? catalog.map((entry) => entry.code) : permissionsForRole(role),
+      permissions: permissionsForRole(role),
     })),
   };
 }
@@ -58,7 +58,7 @@ describe("role permission matrix", () => {
     mocks.rolePermissions.mockResolvedValue(matrixFixture());
     mocks.updateRolePermissions.mockImplementation(async (role: string, input: { permissions: string[] }) => ({
       code: role,
-      scope: roleScope(role as (typeof roles)[number]),
+      scope: roleScope(role),
       locked: false,
       permissions: input.permissions,
     }));
@@ -75,6 +75,7 @@ describe("role permission matrix", () => {
     const checkbox = await screen.findByRole("checkbox", { name: "admin problem.create" });
     expect(checkbox).toBeDisabled();
     expect(checkbox).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "admin contest.read" })).not.toBeChecked();
     // admin and root are the two locked columns.
     expect(screen.getAllByText("Locked")).toHaveLength(2);
   });

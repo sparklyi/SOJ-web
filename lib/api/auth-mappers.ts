@@ -9,7 +9,6 @@ export function mapUser(input: UserResponse): CurrentUser {
 export function mapAuthSession(input: AuthResponse, now: Date = new Date()): AuthSession {
   return {
     accessToken: input.access_token,
-    refreshToken: input.refresh_token,
     user: mapUser(input.user),
     expiresAt: new Date(now.getTime() + input.expires_in * 1000).toISOString(),
   };

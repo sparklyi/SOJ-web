@@ -15,14 +15,10 @@ describe("http adapter", () => {
           items: [
             {
               id: 60,
-              engine: "soj-agent",
-              engine_language_id: "go",
+              slug: "go",
               name: "Go",
-              version: "1.24",
-              compile_command: "go build -o {{binary}} {{source}}",
-              run_command: "{{binary}}",
-              default_time_limit_ms: 1000,
-              default_memory_limit_kb: 262144,
+              time_limit_ms: 1000,
+              memory_limit_kb: 262144,
               enabled: true,
             },
           ],
@@ -36,24 +32,20 @@ describe("http adapter", () => {
     );
     vi.stubGlobal("fetch", fetchMock);
 
-    const languages = await createHttpAdapter().languages.list({ enabled: true, engine: "soj-agent" });
+    const languages = await createHttpAdapter().languages.list();
 
     expect(fetchMock).toHaveBeenCalledWith(
-      "http://localhost:8080/api/v1/languages?page=1&page_size=100&engine=soj-agent",
+      "http://localhost:8080/api/v1/languages?page=1&page_size=100",
       { cache: "no-store" },
     );
     expect(languages).toEqual({
       items: [
         {
           id: 60,
-          engine: "soj-agent",
-          engineLanguageId: "go",
+          slug: "go",
           name: "Go",
-          version: "1.24",
-          compileCommand: "go build -o {{binary}} {{source}}",
-          runCommand: "{{binary}}",
-          defaultTimeLimitMs: 1000,
-          defaultMemoryLimitKb: 262144,
+          timeLimitMs: 1000,
+          memoryLimitKb: 262144,
           enabled: true,
         },
       ],
@@ -65,13 +57,25 @@ describe("http adapter", () => {
     const profile = { ...userResponse({ id: 12, username: "aya" }), bio: "Existing biography" };
     const fetchMock = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
       if (init?.method === "PATCH") return Response.json({ data: { ...profile, bio: "" }, error: null });
-      return Response.json({ data: { items: [profile], total: 1 }, error: null });
+      return Response.json({ data: { items: [profile], total: 1, available_roles: [{ code: "custom_author", display_name: "Custom author" }] }, error: null });
     });
     vi.stubGlobal("fetch", fetchMock);
     const client = createHttpAdapter({ accessToken: "admin-token" });
-    expect((await client.admin.listUsers()).items[0].bio).toBe("Existing biography");
+    const page = await client.admin.listUsers();
+    expect(page.items[0].bio).toBe("Existing biography");
+    expect(page.availableRoles).toEqual([{ code: "custom_author", displayName: "Custom author" }]);
     expect((await client.admin.updateUser(profile.id, { bio: "" })).bio).toBe("");
     expect(fetchMock).toHaveBeenLastCalledWith(`http://localhost:8080/api/v1/admin/users/${profile.id}`, { cache: "no-store", method: "PATCH", headers: { Authorization: "Bearer admin-token", "content-type": "application/json" }, body: JSON.stringify({ bio: "" }) });
+  });
+
+  it("sends contest and offset filters to the server before paging", async () => {
+    const fetchMock = vi.fn(async () => Response.json({ data: { items: [], total: 102 }, error: null }));
+    vi.stubGlobal("fetch", fetchMock);
+    const client = createHttpAdapter();
+    await expect(client.submissions.list({ contestId: 18, page: 3, pageSize: 50 })).resolves.toEqual({ items: [], total: 102 });
+    expect(fetchMock).toHaveBeenLastCalledWith("http://localhost:8080/api/v1/submissions?page=3&page_size=50&contest_id=18", { cache: "no-store" });
+    await expect(client.contests.list({ page: 4, pageSize: 20 })).resolves.toEqual({ items: [], total: 102 });
+    expect(fetchMock).toHaveBeenLastCalledWith("http://localhost:8080/api/v1/contests?page=4&page_size=20", { cache: "no-store" });
   });
 
   it("maps a backend problem page to problem summaries with inline counts", async () => {
@@ -83,11 +87,10 @@ describe("http adapter", () => {
             items: [
               problemResponse({
                 id: 101,
-                slug: "two-sum",
                 title: "Two Sum",
                 difficulty: "easy",
                 status: "published",
-                tags: ["array", "hash-table"],
+                tags: [{ id: 1, name: "array" }, { id: 2, name: "hash-table" }],
                 timeLimitMs: 1500,
                 memoryLimitKb: 131072,
                 submissionCount: 20,
@@ -95,11 +98,10 @@ describe("http adapter", () => {
               }),
               problemResponse({
                 id: 102,
-                slug: "knapsack",
                 title: "Knapsack",
                 difficulty: "medium",
                 status: "published",
-                tags: ["dp"],
+                tags: [{ id: 3, name: "dp" }],
                 submissionCount: 8,
                 acceptedCount: 3,
               }),
@@ -122,20 +124,18 @@ describe("http adapter", () => {
       items: [
         {
           id: 101,
-          slug: "two-sum",
           title: "Two Sum",
           difficulty: "easy",
-          tags: ["array", "hash-table"],
+          tags: [{ id: 1, name: "array" }, { id: 2, name: "hash-table" }],
           status: "todo",
           acceptedCount: 12,
           submissionCount: 20,
         },
         {
           id: 102,
-          slug: "knapsack",
           title: "Knapsack",
           difficulty: "medium",
-          tags: ["dp"],
+          tags: [{ id: 3, name: "dp" }],
           status: "todo",
           acceptedCount: 3,
           submissionCount: 8,
@@ -176,8 +176,8 @@ describe("http adapter", () => {
           return Response.json({
             data: {
               items: [
-                problemResponse({ id: 102, slug: "draft-problem", title: "Draft Problem", difficulty: "medium", status: "draft" }),
-                problemResponse({ id: 103, slug: "archived-problem", title: "Archived Problem", difficulty: "hard", status: "archived" }),
+                problemResponse({ id: 102, title: "Draft Problem", difficulty: "medium", status: "draft" }),
+                problemResponse({ id: 103, title: "Returned Problem", difficulty: "hard", status: "changes_requested" }),
               ],
               total: 2,
               page: 1,
@@ -200,18 +200,17 @@ describe("http adapter", () => {
       const path = String(url).replace("http://localhost:8080", "");
       if (path === "/api/v1/problems?page=1&page_size=20&mine=true") {
         return Response.json({
-          data: { items: [problemResponse({ id: 201, slug: "author-problem", title: "Author Problem", difficulty: "medium", status: "draft" })], total: 1, page: 1, page_size: 100 },
+          data: { items: [problemResponse({ id: 201, title: "Author Problem", difficulty: "medium", status: "draft" })], total: 1, page: 1, page_size: 100 },
           error: null,
         });
       }
       if (path === "/api/v1/problems/201/authoring") {
         return Response.json({
           data: {
-            problem: problemResponse({ id: 201, slug: "author-problem", title: "Author Problem", difficulty: "medium", status: "draft" }),
+            problem: problemResponse({ id: 201, title: "Author Problem", difficulty: "medium", status: "draft" }),
             statement: problemStatementResponse({ problemId: 201 }),
-            testcase_set: { id: 9, problem_id: 201, version: 2, checksum_sha256: "abc", size_bytes: 120, case_count: 1, is_current: true, created_at: "2026-07-11T10:00:00Z" },
-            latest_check: problemCheckResponse({ id: 15, problemId: 201, testcaseSetId: 9, valid: true }),
-            flow: { current_step: "check", remaining: 2, steps: [{ key: "create", status: "done" }, { key: "statement", status: "done" }, { key: "testcase", status: "done" }, { key: "check", status: "todo" }, { key: "review", status: "todo" }] },
+            testcase_set: { id: 9, problem_id: 201, checksum_sha256: "abc", size_bytes: 120, case_count: 1, is_current: true, uploaded_by_user_id: 7, uploaded_at: "2026-07-11T10:00:00Z" },
+            flow: { current_step: "review", remaining: 1, steps: [{ key: "create", status: "done" }, { key: "statement", status: "done" }, { key: "testcase", status: "done" }, { key: "review", status: "todo" }] },
             publishable: true,
             blockers: [],
           },
@@ -225,10 +224,10 @@ describe("http adapter", () => {
         // 新的上传契约只有 archive：数量由后端解析，校验和由后端落盘时计算。
         expect(form.get("case_count")).toBeNull();
         expect(form.get("checksum_sha256")).toBeNull();
-        return Response.json({ data: { id: 10, problem_id: 201, version: 3, checksum_sha256: "def", size_bytes: 140, case_count: 2, is_current: true, created_at: "2026-07-11T10:10:00Z", warnings: [{ severity: "warning", code: "testcase.file_ignored", file: ".DS_Store", message: "ignored" }] }, error: null }, { status: 201 });
+        return Response.json({ data: { id: 10, problem_id: 201, checksum_sha256: "def", size_bytes: 140, case_count: 2, is_current: true, uploaded_by_user_id: 7, uploaded_at: "2026-07-11T10:10:00Z", warnings: [{ severity: "warning", code: "testcase.file_ignored", file: ".DS_Store", message: "ignored" }] }, error: null }, { status: 201 });
       }
       if (path === "/api/v1/problems/201/checks") {
-        return Response.json({ data: problemCheckResponse({ id: 16, problemId: 201, testcaseSetId: 10, valid: true }), error: null }, { status: 201 });
+        return Response.json({ data: problemCheckResponse({ problemId: 201, testcaseSetId: 10, valid: true }), error: null }, { status: 200 });
       }
       return Response.json({ data: null, error: { code: "not_found", message: "missing mock" } }, { status: 404 });
     });
@@ -241,11 +240,12 @@ describe("http adapter", () => {
     const check = await client.problems.runCheck(201);
 
     expect(mine.items[0]).toMatchObject({ id: 201, publicationStatus: "draft", ownerUserId: 1 });
-    expect(state).toMatchObject({ publishable: true, flow: { currentStep: "check", remaining: 2 }, testcaseSet: { id: 9 }, latestCheck: { id: 15, summary: { valid: true } } });
+    expect(state).toMatchObject({ publishable: true, flow: { currentStep: "review", remaining: 1 }, testcaseSet: { id: 9, uploadedByUserId: 7 } });
     expect(testcaseSet.id).toBe(10);
     expect(testcaseSet.caseCount).toBe(2);
     expect(testcaseSet.warnings).toEqual([{ severity: "warning", code: "testcase.file_ignored", file: ".DS_Store", message: "ignored" }]);
-    expect(check.id).toBe(16);
+    expect(check).toMatchObject({ problemId: 201, testcaseSetId: 10, summary: { valid: true }, findings: [] });
+    expect(Object.keys(check).sort()).toEqual(["findings", "problemId", "summary", "testcaseSetId"]);
     for (const [, init] of fetchMock.mock.calls) {
       expect(new Headers(init?.headers).get("Authorization")).toBe("Bearer owner-token");
     }
@@ -256,7 +256,7 @@ describe("http adapter", () => {
       const path = String(url).replace("http://localhost:8080", "");
       if (path === "/api/v1/problems/201/testcase-sets") {
         // 后端对空 findings 用 omitempty：干净的压缩包响应里没有 warnings 字段。
-        return Response.json({ data: { id: 10, problem_id: 201, version: 3, checksum_sha256: "def", size_bytes: 140, case_count: 2, is_current: true, created_at: "2026-07-11T10:10:00Z" }, error: null }, { status: 201 });
+        return Response.json({ data: { id: 10, problem_id: 201, checksum_sha256: "def", size_bytes: 140, case_count: 2, is_current: true, uploaded_by_user_id: 7, uploaded_at: "2026-07-11T10:10:00Z" }, error: null }, { status: 201 });
       }
       return Response.json({ data: null, error: { code: "not_found", message: "missing mock" } }, { status: 404 });
     });
@@ -274,22 +274,23 @@ describe("http adapter", () => {
       const path = String(url).replace("http://localhost:8080", "");
       const body = typeof init?.body === "string" ? JSON.parse(init.body) : null;
       if (path === "/api/v1/problems" && init?.method === "POST") {
-        // slug 由服务端生成，请求体里不该再出现。
         expect(body).toMatchObject({ title: "New Problem", difficulty: "easy", visibility: "private" });
+        expect(body.tags).toEqual(["math"]);
         expect(body).not.toHaveProperty("slug");
-        return Response.json({ data: problemResponse({ id: 301, slug: "new-problem", title: "New Problem", difficulty: "easy", status: "draft" }), error: null }, { status: 201 });
+        return Response.json({ data: problemResponse({ id: 301, title: "New Problem", difficulty: "easy", status: "draft" }), error: null }, { status: 201 });
       }
       if (path === "/api/v1/problems/301/statement") {
         // 题面不再携带标题。
-        expect(body.samples).toEqual([{ input: "1", output: "1" }]);
+        expect(body).toEqual({ content: "Solve it\n\n## Input\n\n## Output", samples: [{ input: "1", output: "1" }], source: "" });
         expect(body).not.toHaveProperty("title");
         return Response.json({ data: problemStatementResponse({ problemId: 301 }), error: null }, { status: 201 });
       }
       if (path === "/api/v1/problems/301" && init?.method === "PATCH") {
-        return Response.json({ data: problemResponse({ id: 301, slug: "new-problem", title: "New Problem", difficulty: "easy", status: body.status ?? "draft" }), error: null });
+        expect(body).toEqual({ tags: ["math", "implementation"] });
+        return Response.json({ data: problemResponse({ id: 301, title: "New Problem", difficulty: "easy", status: body.status ?? "draft" }), error: null });
       }
       if (path === "/api/v1/problems/301/review" && init?.method === "POST") {
-        return Response.json({ data: problemResponse({ id: 301, slug: "new-problem", title: "New Problem", difficulty: "easy", status: "in_review" }), error: null });
+        return Response.json({ data: problemResponse({ id: 301, title: "New Problem", difficulty: "easy", status: "in_review" }), error: null });
       }
       return Response.json({ data: null, error: { code: "not_found", message: "missing mock" } }, { status: 404 });
     });
@@ -297,7 +298,7 @@ describe("http adapter", () => {
     const client = createHttpAdapter({ accessToken: "owner-token" });
 
     const created = await client.problems.create({ title: "New Problem", difficulty: "easy", visibility: "private", timeLimitMs: 1000, memoryLimitKb: 262144, tags: ["math"] });
-    await client.problems.saveStatement(301, { description: "Solve it", inputDescription: "Input", outputDescription: "Output", samples: [{ input: "1", output: "1" }], hint: "", source: "" });
+    await client.problems.saveStatement(301, { content: "Solve it\n\n## Input\n\n## Output", samples: [{ input: "1", output: "1" }], source: "" });
     await client.problems.update(301, { tags: ["math", "implementation"] });
     const submitted = await client.problems.submitReview(301);
 
@@ -424,28 +425,24 @@ describe("http adapter", () => {
       Response.json({
         data: {
           ...submissionResponse({ id: 602, problemId: 101, status: "wrong_answer" }),
-          error_message: "checker rejected point 4",
+          status: "running",
           visibility: "visible",
           result: {
             attempt_id: 902,
             status: "wrong_answer",
             first_failed_case_index: 4,
-            first_failed_group: "hidden",
-            error_class: "wrong_answer",
-            safe_summary: { reason: "mismatch" },
             updated_at: "2026-07-07T10:12:39Z",
           },
           cases: [
             { case_index: 1, status: "accepted", time_ms: 2, memory_kb: 128 },
-            { case_index: 4, status: "wrong_answer", checker_message: "checker rejected point 4" },
+            { case_index: 4, time_ms: 0, status: "wrong_answer", checker_message: "checker rejected point 4" },
           ],
           admin_diagnostics: {
-            attempt_id: 902,
-            attempt_no: 1,
-            protocol_version: "v1",
-            judge_core_version: "core-1",
-            judge_engine: "soj-agent",
-            sandbox_backend: "runsc",
+            attempt_id: 903,
+            status: "running",
+            trace_id: "trace-3",
+            language_runtime: "cpp17",
+            dispatched_at: "2026-07-07T10:13:00Z",
           },
         },
         error: null,
@@ -457,14 +454,14 @@ describe("http adapter", () => {
 
     expect(submission).toMatchObject({
       id: 602,
-      errorMessage: "checker rejected point 4",
+      status: "running",
       visibility: "visible",
-      result: { attemptId: 902, firstFailedCaseIndex: 4, safeSummary: { reason: "mismatch" } },
+      result: { attemptId: 902, status: "wrong_answer", firstFailedCaseIndex: 4 },
       cases: [
         { caseIndex: 1, status: "accepted", timeMs: 2, memoryKb: 128 },
-        { caseIndex: 4, status: "wrong_answer", checkerMessage: "checker rejected point 4" },
+        { caseIndex: 4, timeMs: 0, status: "wrong_answer", checkerMessage: "checker rejected point 4" },
       ],
-      adminDiagnostics: { attemptId: 902, sandboxBackend: "runsc" },
+      adminDiagnostics: { attemptId: 903, status: "running", traceId: "trace-3", languageRuntime: "cpp17", dispatchedAt: "2026-07-07T10:13:00Z" },
     });
   });
 
@@ -571,7 +568,7 @@ describe("http adapter", () => {
                 status: "published",
                 registered: true,
                 startAt: "2999-07-08T11:00:00Z",
-                problems: [{ problem_id: 101, alias: "A", sort_order: 1, title: "Two Sum" }],
+                problems: [{ contest_id: 1, problem_id: 101, label: "A", display_order: 1, title: "Two Sum" }],
               }),
             ],
             total: 1,
@@ -589,7 +586,7 @@ describe("http adapter", () => {
             status: "running",
             endAt: "2999-07-08T12:00:00Z",
             freezeAt: "2000-07-08T09:00:00Z",
-            problems: [{ problem_id: 202, alias: "B", sort_order: 2 }],
+            problems: [{ contest_id: 1, problem_id: 202, label: "B", display_order: 2 }],
           }),
           error: null,
         });
@@ -615,12 +612,12 @@ describe("http adapter", () => {
       title: "SOJ Weekly Contest",
       status: "scheduled",
       registered: true,
-      problems: [{ problemId: 101, alias: "A", title: "Two Sum" }],
+      problems: [{ problemId: 101, label: "A", displayOrder: 1, title: "Two Sum" }],
     });
     expect(contest).toMatchObject({
       id: 11,
       status: "frozen",
-      problems: [{ problemId: 202, alias: "B", title: "Problem B" }],
+      problems: [{ problemId: 202, label: "B", displayOrder: 2, title: "Problem B" }],
     });
   });
 
@@ -629,12 +626,9 @@ describe("http adapter", () => {
       Response.json(
         {
           data: {
-            id: 301,
             contest_id: 11,
             user_id: 7,
             display_name: "Lin",
-            email: "lin@example.com",
-            status: "active",
             registered_at: "2026-07-08T10:10:00Z",
           },
           error: null,
@@ -646,7 +640,6 @@ describe("http adapter", () => {
 
     const registration = await createHttpAdapter({ accessToken: "contest-token" }).contests.register(11, {
       displayName: "Lin",
-      email: "lin@example.com",
       inviteCode: "INVITE-7",
     });
 
@@ -659,17 +652,13 @@ describe("http adapter", () => {
       },
       body: JSON.stringify({
         display_name: "Lin",
-        email: "lin@example.com",
         invite_code: "INVITE-7",
       }),
     });
     expect(registration).toEqual({
-      id: 301,
       contestId: 11,
       userId: 7,
       displayName: "Lin",
-      email: "lin@example.com",
-      status: "active",
       registeredAt: "2026-07-08T10:10:00Z",
     });
   });
@@ -678,12 +667,9 @@ describe("http adapter", () => {
     const fetchMock = vi.fn(async () =>
       Response.json({
         data: {
-          id: 302,
           contest_id: 11,
           user_id: 7,
           display_name: "Lin",
-          email: "lin@example.com",
-          status: "active",
           registered_at: "2026-07-08T10:10:00Z",
         },
         error: null,
@@ -693,7 +679,6 @@ describe("http adapter", () => {
 
     await createHttpAdapter().contests.register(11, {
       displayName: "Lin",
-      email: "lin@example.com",
     });
 
     expect(fetchMock).toHaveBeenCalledWith("http://localhost:8080/api/v1/contests/11/registrations", {
@@ -702,7 +687,6 @@ describe("http adapter", () => {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         display_name: "Lin",
-        email: "lin@example.com",
       }),
     });
   });
@@ -732,8 +716,8 @@ describe("http adapter", () => {
           solved: 2,
           penalty: 88,
           problems: [
-            { problemId: 101, alias: "A", status: "accepted", attempts: 1, penalty: 18 },
-            { problemId: 102, alias: "B", status: "wrong_answer", attempts: 2, penalty: 0 },
+            { problemId: 101, label: "A", status: "accepted", attempts: 1, penalty: 18 },
+            { problemId: 102, label: "B", status: "attempted", attempts: 2, penalty: 0 },
           ],
         },
       ],
@@ -774,11 +758,10 @@ describe("http adapter", () => {
         return Response.json({
           data: problemResponse({
               id: 101,
-              slug: "two-sum",
               title: "Two Sum",
               difficulty: "easy",
               status: "published",
-              tags: ["array", "hash-table"],
+              tags: [{ id: 1, name: "array" }, { id: 2, name: "hash-table" }],
               timeLimitMs: 1500,
               memoryLimitKb: 131072,
               submissionCount: 20,
@@ -791,15 +774,9 @@ describe("http adapter", () => {
         return Response.json({
           data: {
             title: "Two Sum",
-            description: "Find two values with the target sum.",
-            input_description: "The first line contains n and target.",
-            output_description: "Print two indices.",
+            content: "Find two values with the target sum.\n\n## Input\nThe first line contains n and target.\n\n## Output\nPrint two indices.",
             samples: [{ input: "4 9\n2 7 11 15", output: "1 2", explanation: "2 + 7 = 9" }],
-            hint: null,
-            source: null,
             problem_id: 101,
-            version: 3,
-            created_at: "2026-07-07T10:00:00Z",
           },
           error: null,
         });
@@ -818,17 +795,14 @@ describe("http adapter", () => {
     );
     expect(problem).toMatchObject({
       id: 101,
-      slug: "two-sum",
       title: "Two Sum",
       difficulty: "easy",
-      tags: ["array", "hash-table"],
+      tags: [{ id: 1, name: "array" }, { id: 2, name: "hash-table" }],
       status: "todo",
       acceptedCount: 12,
       submissionCount: 20,
-      statement: "Find two values with the target sum.",
-      input: "The first line contains n and target.",
-      output: "Print two indices.",
-      examples: [{ input: "4 9\n2 7 11 15", output: "1 2" }],
+      content: "Find two values with the target sum.\n\n## Input\nThe first line contains n and target.\n\n## Output\nPrint two indices.",
+      samples: [{ input: "4 9\n2 7 11 15", output: "1 2", explanation: "2 + 7 = 9" }],
       timeLimitMs: 1500,
       memoryLimitKb: 131072,
     });
@@ -841,7 +815,7 @@ describe("http adapter", () => {
         const path = String(url).replace("http://localhost:8080", "");
         if (path === "/api/v1/problems/101") {
           return Response.json({
-            data: problemResponse({ id: 101, slug: "two-sum", title: "Two Sum", difficulty: "easy", status: "published" }),
+            data: problemResponse({ id: 101, title: "Two Sum", difficulty: "easy", status: "published" }),
             error: null,
           });
         }
@@ -922,8 +896,8 @@ describe("http adapter", () => {
     const fetchMock = vi.fn(async () => new Response(null, { status: 204 }));
     vi.stubGlobal("fetch", fetchMock);
 
-    await expect(request<undefined>("/api/v1/auth/logout")).resolves.toBeUndefined();
-    expect(fetchMock).toHaveBeenCalledWith("http://localhost:8080/api/v1/auth/logout", { cache: "no-store" });
+    await expect(request<undefined>("/api/v1/contests/11/registrations", { method: "DELETE" })).resolves.toBeUndefined();
+    expect(fetchMock).toHaveBeenCalledWith("http://localhost:8080/api/v1/contests/11/registrations", { method: "DELETE", cache: "no-store" });
   });
 
   it("adds a bearer authorization header when an access token is provided", async () => {
@@ -967,7 +941,6 @@ describe("http adapter", () => {
     });
     expect(session).toMatchObject({
       accessToken: "access-token",
-      refreshToken: "refresh-token",
       user: {
         id: 7,
         handle: "ada",
@@ -1003,27 +976,6 @@ describe("http adapter", () => {
       roles: ["user"],
         permissions: [],
     });
-  });
-
-  it("refreshes a session with the supplied refresh token", async () => {
-    const fetchMock = vi.fn(async () =>
-      Response.json({
-        data: authResponse({ id: 9, username: "alan" }),
-        error: null,
-      }),
-    );
-    vi.stubGlobal("fetch", fetchMock);
-
-    const session = await createHttpAdapter().auth.refresh({ refreshToken: "old-refresh" });
-
-    expect(fetchMock).toHaveBeenCalledWith("http://localhost:8080/api/v1/auth/refresh", {
-      cache: "no-store",
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ refresh_token: "old-refresh" }),
-    });
-    expect(session.refreshToken).toBe("refresh-token");
-    expect(session.user.handle).toBe("alan");
   });
 
   it("loads the current user from /me", async () => {
@@ -1063,17 +1015,17 @@ describe("http adapter", () => {
     await expect(createHttpAdapter({ accessToken: "expired" }).auth.me()).resolves.toBeNull();
   });
 
-  it("logs out with an empty 204 success response", async () => {
-    const fetchMock = vi.fn(async () => new Response(null, { status: 204 }));
-    vi.stubGlobal("fetch", fetchMock);
-
-    await expect(createHttpAdapter({ accessToken: "access-token" }).auth.logout({ refreshToken: "refresh-token" })).resolves.toBeUndefined();
-    expect(fetchMock).toHaveBeenCalledWith("http://localhost:8080/api/v1/auth/logout", {
-      cache: "no-store",
-      method: "POST",
-      headers: { Authorization: "Bearer access-token", "content-type": "application/json" },
-      body: JSON.stringify({ refresh_token: "refresh-token" }),
-    });
+  it("derives the local deadline from the login lifetime in seconds", async () => {
+    vi.useFakeTimers();
+    try {
+      const data = { ...authResponse({ id: 9, username: "alan" }), expires_in: 42 };
+      vi.stubGlobal("fetch", vi.fn(async () => Response.json({ data })));
+      const saved = await createHttpAdapter().auth.login({ email: "alan@example.com", password: "example-only" });
+      expect(Object.keys(saved).sort()).toEqual(["accessToken", "expiresAt", "user"]);
+      expect(Date.parse(saved.expiresAt)).toBe(Date.now() + 42_000);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("loads and updates the role permission matrix", async () => {
@@ -1088,8 +1040,8 @@ describe("http adapter", () => {
               { code: "contest.read", scope: "contest", delegable: true, consumer: "contest.ContestReader" },
             ],
             roles: [
-              { code: "author", scope: "global", locked: false, permissions: ["problem.create"] },
-              { code: "admin", scope: "global", locked: true, permissions: ["problem.create", "contest.read"] },
+              { id: 2, display_name: "Author", is_system: true, code: "author", scope: "global", locked: false, permissions: ["problem.create"] },
+              { id: 5, display_name: "Administrator", is_system: true, code: "admin", scope: "global", locked: true, permissions: ["problem.create"] },
             ],
           },
           error: null,
@@ -1097,7 +1049,7 @@ describe("http adapter", () => {
       }
       if (path === "/api/v1/admin/roles/author/permissions" && init?.method === "PUT") {
         expect(body).toEqual({ permissions: ["problem.create"], reason: "cleanup" });
-        return Response.json({ data: { code: "author", scope: "global", locked: false, permissions: body.permissions }, error: null });
+        return Response.json({ data: { id: 2, display_name: "Author", is_system: true, code: "author", scope: "global", locked: false, permissions: body.permissions }, error: null });
       }
       return Response.json({ data: null, error: { code: "not_found", message: "missing mock" } }, { status: 404 });
     });
@@ -1131,7 +1083,6 @@ describe("http adapter", () => {
 function authResponse(overrides: { id: number; username: string }) {
   return {
     access_token: "access-token",
-    refresh_token: "refresh-token",
     expires_in: 3600,
     user: userResponse(overrides),
   };
@@ -1142,7 +1093,6 @@ function userResponse(overrides: { id: number; username: string }) {
     id: overrides.id,
     email: `${overrides.username}@example.com`,
     username: overrides.username,
-    avatar_url: null,
     bio: null,
     roles: ["user"],
         permissions: [],
@@ -1154,11 +1104,10 @@ function userResponse(overrides: { id: number; username: string }) {
 
 function problemResponse(overrides: {
   id: number;
-  slug: string;
   title: string;
   difficulty: "easy" | "medium" | "hard";
-  status: "draft" | "in_review" | "changes_requested" | "published" | "archived";
-  tags?: string[];
+  status: "draft" | "in_review" | "changes_requested" | "published";
+  tags?: Array<{ id: number; name: string }>;
   timeLimitMs?: number;
   memoryLimitKb?: number;
   submissionCount?: number;
@@ -1167,7 +1116,6 @@ function problemResponse(overrides: {
   return {
     id: overrides.id,
     title: overrides.title,
-    slug: overrides.slug,
     difficulty: overrides.difficulty,
     visibility: "public",
     status: overrides.status,
@@ -1188,15 +1136,9 @@ function problemResponse(overrides: {
 function problemStatementResponse(overrides: { problemId: number }) {
   return {
     title: "Two Sum",
-    description: "Find two values with the target sum.",
-    input_description: "The first line contains n and target.",
-    output_description: "Print two indices.",
+    content: "Find two values with the target sum.\n\n## Input\nThe first line contains n and target.\n\n## Output\nPrint two indices.",
     samples: [{ input: "4 9\n2 7 11 15", output: "1 2" }],
-    hint: null,
-    source: null,
     problem_id: overrides.problemId,
-    version: 3,
-    created_at: "2026-07-07T10:00:00Z",
   };
 }
 
@@ -1266,12 +1208,12 @@ function runResponse(overrides: {
 function contestResponse(overrides: {
   id: number;
   title: string;
-  status: "draft" | "published" | "running" | "ended" | "archived";
+  status: "draft" | "published" | "running" | "ended";
   registered?: boolean;
   startAt?: string;
   endAt?: string;
   freezeAt?: string;
-  problems?: Array<{ problem_id: number; alias: string; sort_order: number; title?: string }>;
+  problems?: Array<{ contest_id: number; problem_id: number; label: string; display_order: number; title?: string }>;
 }) {
   return {
     id: overrides.id,
@@ -1281,6 +1223,8 @@ function contestResponse(overrides: {
     visibility: "public",
     status: overrides.status,
     registered: overrides.registered ?? false,
+    current_user_roles: [],
+    current_user_permissions: [],
     start_at: overrides.startAt ?? "2026-07-08T10:00:00Z",
     end_at: overrides.endAt ?? "2026-07-08T12:00:00Z",
     freeze_at: overrides.freezeAt ?? "2026-07-08T11:30:00Z",
@@ -1296,15 +1240,15 @@ function scoreboardResponse() {
     view: "live",
     generated_at: "2026-07-08T10:30:00Z",
     problems: [
-      { problem_id: 101, alias: "A", sort_order: 1 },
-      { problem_id: 102, alias: "B", sort_order: 2 },
+      { contest_id: 1, problem_id: 101, label: "A", display_order: 1 },
+      { contest_id: 1, problem_id: 102, label: "B", display_order: 2 },
     ],
     rows: [
       {
         rank: 1,
         user_id: 7,
         display_name: "Lin",
-        accepted_count: 2,
+        solved_count: 2,
         penalty_minutes: 88,
         cells: [
           {
@@ -1383,13 +1327,10 @@ function scoreboardResponse() {
     expect(run.problemId).toBe(44);
   });
 
-function problemCheckResponse(overrides: { id: number; problemId: number; testcaseSetId: number; valid: boolean }) {
+function problemCheckResponse(overrides: { problemId: number; testcaseSetId: number; valid: boolean }) {
   return {
-    id: overrides.id,
     problem_id: overrides.problemId,
     testcase_set_id: overrides.testcaseSetId,
-    requested_by: 1,
-    status: "completed",
     summary: {
       case_count: 1,
       finding_count: overrides.valid ? 0 : 1,
@@ -1402,9 +1343,7 @@ function problemCheckResponse(overrides: { id: number; problemId: number; testca
     },
     findings: overrides.valid
       ? []
-      : [{ id: 1, run_id: overrides.id, severity: "error", code: "testcase.output_missing", message: "missing output", details: {}, created_at: "2026-07-11T10:00:00Z" }],
-    created_at: "2026-07-11T10:00:00Z",
-    updated_at: "2026-07-11T10:00:00Z",
+      : [{ severity: "error", code: "testcase.output_missing", message: "missing output", file: "1.in" }],
   };
 }
 

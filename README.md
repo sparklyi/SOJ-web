@@ -42,8 +42,10 @@ Open [http://localhost:3000](http://localhost:3000).
 | `npm run lint` | ESLint, zero warnings allowed. |
 | `npm run lint:style` | Visual system style rules. |
 | `npm run test` / `npm run test:e2e` | Vitest unit tests / Playwright browser tests. |
+| `npm run test:e2e:http:fixtures` | Browser contracts using local HTTP fixtures. |
+| `npm run test:e2e:http` | Real authoring against an isolated SOJ test stack. |
 | `npm run ci:fast` | typecheck → lint → style lint → unit tests → build. |
-| `npm run ci` | The full suite, E2E included. |
+| `npm run ci` | Local quality checks and mock E2E. |
 
 ## API mode
 
@@ -51,6 +53,14 @@ Open [http://localhost:3000](http://localhost:3000).
 - `http` calls the backend through `lib/api/http-adapter.ts`.
 - Production builds default to `http`; mock has to be selected explicitly.
 - Browser calls go through the same-origin `/soj-api/*` proxy, so local CORS needs no setup.
+
+## API for the 19-table project
+
+Login and registration return the user, JWT and lifetime in seconds. Logout clears the local login. When a login expires during editing, sign back in with the same account on the current page and retry the interrupted action. Save drafts before navigating away.
+
+Problems have one Markdown statement and separate samples. Send tag names and filter by `tag_id`. The four authoring steps cover creation, statement, test data and review. Test data validation describes the current inputs only. Contest registration takes a display name and, for private contests, an invite code. Expired self-run results can be regenerated with the current code.
+
+See the [contract inventory](docs/development/openapi-inventory.md) and [integration guide](docs/development/api-integration-smoke.md) for permission rules and isolated verification.
 
 ## Project structure
 
@@ -74,7 +84,7 @@ docs/                 Design system and development notes
 npm run ci
 ```
 
-runs the same steps as `.github/workflows/ci.yml`: install, Playwright browsers, typecheck, ESLint, style lint, unit tests, production build, E2E. Branch from `main`, keep commits focused and Conventional-Commit style, and use `sparkyi@foxmail.com` as the commit email.
+Run the HTTP suites separately. CI also checks out `sparklyi/SOJ` at `main` for the real authoring job. Branch from `main`, keep commits focused and Conventional-Commit style, and use `sparkyi@foxmail.com` as the commit email.
 
 ## Deployment
 

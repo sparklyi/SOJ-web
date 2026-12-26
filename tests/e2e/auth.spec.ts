@@ -37,7 +37,6 @@ test("account pages render after a valid mock session is saved", async ({ page }
     window.localStorage.setItem("soj.session", JSON.stringify(session));
   }, {
     accessToken: "e2e-access-token",
-    refreshToken: "e2e-refresh-token",
     user: {
       id: 7,
       handle: "lin-chen",
@@ -68,7 +67,6 @@ test("expired sessions are cleared before account UI is shown", async ({ page })
       "soj.session",
       JSON.stringify({
         accessToken: "expired-access-token",
-        refreshToken: "expired-refresh-token",
         user: {
           id: 7,
           handle: "lin-chen",

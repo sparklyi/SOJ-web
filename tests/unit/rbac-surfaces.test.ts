@@ -75,13 +75,13 @@ describe("contest role administration", () => {
 
   it("allows an admin because contest.manage_all is part of the full-access set", async () => {
     const client = createMockAdapter({ currentUser: mockAdminUser });
-    const assignments = await client.contests.listRoles(1);
+    const { assignments } = await client.contests.listRoles(1);
     expect(assignments.every((assignment) => assignment.contestId === 1)).toBe(true);
   });
 
   it("allows a contest-scoped manager for that contest", async () => {
     const client = createMockAdapter({ currentUser: contestManagerForContestOne });
-    await expect(client.contests.listRoles(1)).resolves.toBeInstanceOf(Array);
+    await expect(client.contests.listRoles(1)).resolves.toMatchObject({ assignments: expect.any(Array), availableRoles: expect.arrayContaining([expect.objectContaining({ code: "contest_judge" })]) });
   });
 
   it("refuses a contest role grant the target already holds", async () => {
@@ -102,7 +102,7 @@ describe("contest role administration", () => {
     const assignment = await client.contests.grantRole(1, { userId: 99, role: "contest_judge", reason: "judge coverage" });
     expect(assignment).toMatchObject({ contestId: 1, userId: 99, role: "contest_judge", grantedBy: mockAdminUser.id });
 
-    const assignments = await client.contests.listRoles(1);
+    const { assignments } = await client.contests.listRoles(1);
     expect(assignments.map((item) => item.userId)).toContain(99);
   });
 
@@ -122,14 +122,16 @@ describe("rejudge console", () => {
   // `contest_judge` assignment inside contest 1.
   const assignedContestJudge = { ...mockUser, id: 33 };
 
-  it("scopes the batch list to the caller and widens it for an admin", async () => {
+  it("lists batches by current target grants even when the requester differs", async () => {
     const operator = createMockAdapter({ currentUser: mockOperatorUser });
-    const ownBatches = await operator.rejudge.list();
-    expect(ownBatches.items.every((batch) => batch.requestedBy === mockOperatorUser.id)).toBe(true);
-
+    const practice = await operator.rejudge.list();
+    expect(practice.items.map((batch) => batch.problemId)).toEqual([2]);
+    const judge = createMockAdapter({ currentUser: assignedContestJudge });
+    expect((await judge.rejudge.list()).items.map((batch) => batch.contestId)).toEqual([4]);
+    await expect(operator.rejudge.get(2)).rejects.toMatchObject({ status: 403 });
     const admin = createMockAdapter({ currentUser: mockAdminUser });
     const allBatches = await admin.rejudge.list();
-    expect(allBatches.total).toBeGreaterThanOrEqual(ownBatches.total);
+    expect(allBatches.total).toBeGreaterThan(practice.total);
   });
 
   it("denies a problem target to a session without submission.rejudge", async () => {
@@ -150,8 +152,12 @@ describe("rejudge console", () => {
 
   it("accepts a contest target from a contest judge assigned to that contest", async () => {
     const client = createMockAdapter({ currentUser: assignedContestJudge });
-    await expect(client.rejudge.create({ contestId: 1, reason: "judge re-run" })).resolves.toMatchObject({
-      contestId: 1,
+    await expect(client.rejudge.create({ contestId: 1, reason: "still open" })).rejects.toMatchObject({
+      code: "rejudge.contest_not_ended", status: 409,
+    });
+    await expect(client.rejudge.create({ contestId: 4, reason: "judge re-run" })).resolves.toMatchObject({
+      contestId: 4,
+      totalCount: 1,
       status: "queued",
     });
   });
@@ -175,12 +181,19 @@ describe("rejudge console", () => {
   it("creates a queued batch for an operator and exposes its detail", async () => {
     const client = createMockAdapter({ currentUser: mockOperatorUser });
     const batch = await client.rejudge.create({ problemId: 4, reason: "checker fix" });
-    expect(batch).toMatchObject({ problemId: 4, status: "queued", requestedBy: mockOperatorUser.id });
+    expect(batch).toMatchObject({ problemId: 4, status: "queued", requestedByUserId: mockOperatorUser.id });
 
-    await expect(client.rejudge.get(batch.id)).resolves.toMatchObject({ batch: { id: batch.id }, items: [] });
+    await expect(client.rejudge.get(batch.id)).resolves.toMatchObject({
+      batch: { id: batch.id, totalCount: 1 },
+      items: [{ batchId: batch.id, submissionId: 9, attemptId: expect.any(Number), status: "queued" }],
+    });
+    await expect(client.rejudge.create({ problemId: 4, reason: "duplicate" })).rejects.toMatchObject({ code: "rejudge.no_submissions", status: 422 });
 
     const canceled = await client.rejudge.cancel(batch.id, { reason: "wrong target" });
-    expect(canceled.status).toBe("canceled");
+    expect(canceled).toMatchObject({ status: "canceled", canceledCount: 1, cancelReason: "wrong target", canceledByUserId: mockOperatorUser.id });
+    await expect(client.rejudge.cancel(batch.id, { reason: "repeat" })).resolves.toEqual(canceled);
+    const detail = await client.rejudge.get(batch.id);
+    expect(detail.items[0]).toMatchObject({ status: "canceled", finishedAt: canceled.finishedAt });
   });
 });
 

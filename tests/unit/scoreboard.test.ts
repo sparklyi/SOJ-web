@@ -31,7 +31,7 @@ describe("scoreboard model", () => {
     expect(
       mapContestResponse(contestResponse({ status: "published", startAt: "2026-07-08T10:00:00Z", freezeAt: "2026-07-08T11:00:00Z" }), now)
         .status,
-    ).toBe("running");
+    ).toBe("scheduled");
     expect(mapContestResponse(contestResponse({ status: "running", freezeAt: "2026-07-08T10:00:00Z" }), now).status).toBe(
       "frozen",
     );
@@ -39,26 +39,41 @@ describe("scoreboard model", () => {
       "running",
     );
     expect(mapContestResponse(contestResponse({ status: "ended" }), now).status).toBe("ended");
-    expect(mapContestResponse(contestResponse({ status: "archived" }), now).status).toBe("unsealed");
-    expect(mapContestResponse(contestResponse({ status: "draft" }), now).status).toBe("ended");
+    expect(mapContestResponse(contestResponse({ status: "published" }), new Date("2026-07-08T12:00:00Z")).status).toBe("scheduled");
+    expect(mapContestResponse(contestResponse({ status: "draft" }), now).status).toBe("draft");
   });
 
-  it("maps contest problems with backend aliases and titles", () => {
+  it("maps contest problems with backend labels and titles", () => {
     const contest = mapContestResponse(
       contestResponse({
         registered: true,
         problems: [
-          { problem_id: 202, alias: "B", sort_order: 2, title: "Binary Grid" },
-          { problem_id: 101, alias: "A", sort_order: 1 },
+          { contest_id: 1, problem_id: 202, label: "B", display_order: 2, title: "Binary Grid" },
+          { contest_id: 1, problem_id: 101, label: "A", display_order: 1 },
         ],
       }),
     );
 
     expect(contest.registered).toBe(true);
     expect(contest.problems).toEqual([
-      { problemId: 101, alias: "A", title: "Problem A" },
-      { problemId: 202, alias: "B", title: "Binary Grid" },
+      { problemId: 101, label: "A", displayOrder: 1, title: "Problem A" },
+      { problemId: 202, label: "B", displayOrder: 2, title: "Binary Grid" },
     ]);
+  });
+
+  it("orders cells by the published problem columns when aliases are omitted", () => {
+    const model = mapContestScoreboard({
+      contest_id: 1, view: "live", generated_at: "2026-07-08T10:30:00Z",
+      problems: [
+        { contest_id: 1, problem_id: 2, label: "P2", display_order: 2 },
+        { contest_id: 1, problem_id: 1, label: "P10", display_order: 1 },
+      ],
+      rows: [{ rank: 1, user_id: 5, display_name: "Test", solved_count: 0, penalty_minutes: 0, cells: [
+        { problem_id: 2, status: "none", attempts: 0, penalty_minutes: 0 },
+        { problem_id: 1, status: "attempted", attempts: 1, penalty_minutes: 0 },
+      ] }],
+    });
+    expect(model.rows[0].problems.map(({ label, status }) => [label, status])).toEqual([["P10", "attempted"], ["P2", "none"]]);
   });
 
   it("maps backend scoreboard rows into the ACM model shape", () => {
@@ -67,15 +82,15 @@ describe("scoreboard model", () => {
       view: "frozen",
       generated_at: "2026-07-08T10:30:00Z",
       problems: [
-        { problem_id: 101, alias: "A", sort_order: 1 },
-        { problem_id: 102, alias: "B", sort_order: 2 },
+        { contest_id: 1, problem_id: 101, label: "A", display_order: 1 },
+        { contest_id: 1, problem_id: 102, label: "B", display_order: 2 },
       ],
       rows: [
         {
           rank: 2,
           user_id: 7,
           display_name: "lin",
-          accepted_count: 1,
+          solved_count: 1,
           penalty_minutes: 42,
           cells: [
             {
@@ -101,6 +116,11 @@ describe("scoreboard model", () => {
 
     expect(model).toEqual({
       view: "frozen",
+      generatedAt: "2026-07-08T10:30:00Z",
+      problems: [
+        { problemId: 101, label: "A", displayOrder: 1, title: "Problem A" },
+        { problemId: 102, label: "B", displayOrder: 2, title: "Problem B" },
+      ],
       rows: [
         {
           id: "7",
@@ -109,8 +129,8 @@ describe("scoreboard model", () => {
           solved: 1,
           penalty: 42,
           problems: [
-            { problemId: 101, alias: "A", status: "accepted", attempts: 2, penalty: 42 },
-            { problemId: 102, alias: "B", status: "pending", attempts: 1, penalty: 0 },
+            { problemId: 101, label: "A", status: "accepted", attempts: 2, penalty: 42 },
+            { problemId: 102, label: "B", status: "frozen", attempts: 1, frozenAttempts: 1, penalty: 0 },
           ],
         },
       ],
@@ -119,13 +139,13 @@ describe("scoreboard model", () => {
 });
 
 function contestResponse(overrides: {
-  status?: "draft" | "published" | "running" | "ended" | "archived";
+  status?: "draft" | "published" | "running" | "ended";
   registered?: boolean;
   startAt?: string;
   endAt?: string;
   freezeAt?: string;
   currentUserRoles?: Array<"contest_staff" | "contest_manager" | "contest_judge">;
-  problems?: Array<{ problem_id: number; alias: string; sort_order: number; title?: string }>;
+  problems?: Array<{ contest_id: number; problem_id: number; label: string; display_order: number; title?: string }>;
 } = {}) {
   return {
     id: 1,
@@ -136,10 +156,11 @@ function contestResponse(overrides: {
     status: overrides.status ?? "published",
     registered: overrides.registered ?? false,
     current_user_roles: overrides.currentUserRoles ?? [],
+    current_user_permissions: [],
     start_at: overrides.startAt ?? "2026-07-08T10:00:00Z",
     end_at: overrides.endAt ?? "2026-07-08T12:00:00Z",
     freeze_at: overrides.freezeAt ?? "2026-07-08T11:30:00Z",
-    problems: overrides.problems ?? [{ problem_id: 101, alias: "A", sort_order: 1 }],
+    problems: overrides.problems ?? [{ contest_id: 1, problem_id: 101, label: "A", display_order: 1 }],
     created_at: "2026-07-07T10:00:00Z",
     updated_at: "2026-07-07T10:00:00Z",
   };
