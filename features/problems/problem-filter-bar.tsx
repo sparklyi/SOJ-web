@@ -95,7 +95,7 @@ export function ProblemFilterBar({ query = "", difficulty, tagId, tags }: Proble
         placeholder={t("problems.searchPlaceholder")}
       />
       <div
-        className="flex items-center gap-1 rounded-soj-md bg-soj-surface p-1"
+        className="flex flex-wrap items-center gap-1 rounded-soj-md bg-soj-surface p-1"
         role="group"
         aria-label={t("problems.difficulty")}
       >
