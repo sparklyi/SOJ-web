@@ -1,55 +1,102 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
+import { Check, LayoutDashboard, PanelLeft, RowsCompact } from "@/components/icons";
 import { LocalizedLink } from "@/components/i18n/localized-link";
+import { moduleIcons } from "@/components/layout/module-icons";
 import { PageShell } from "@/components/layout/page-shell";
 import { useAuth } from "@/components/providers/auth-provider";
 import { useI18n } from "@/components/providers/i18n-provider";
-import { cn } from "@/lib/ui/cn";
-import { visibleAdminModules, type AdminModuleKey } from "../modules";
+import { visibleAdminModules } from "../modules";
+import styles from "./admin-shell.module.css";
 
-type AdminShellProps = {
-  active: AdminModuleKey | "overview";
-  children: ReactNode;
-};
+const groups = {
+  resources: ["problems", "contests", "languages"],
+  access: ["users", "roles", "audit"],
+} as const;
 
-/**
- * 后台骨架：统一的页面壳 + 按权限过滤的页内标签。
- *
- * 这里只负责「显形」——真正的拒绝判断在每个页面自己的 PermissionGate 上，
- * 否则直接输 URL 的人会看到一个开放的空壳，而不是 403。
- */
-export function AdminShell({ active, children }: AdminShellProps) {
+export function AdminShell({ active, children }: { active: string; children: ReactNode }) {
   const { can } = useAuth();
   const { t } = useI18n();
-  const modules = visibleAdminModules((permission) => can(permission));
-  const tabs = [
-    { key: "overview" as const, path: "/admin", labelKey: "admin.tab.overview" as const },
-    ...modules.map((module) => ({ key: module.key, path: module.path, labelKey: module.labelKey })),
-  ];
+  const modules = visibleAdminModules(can);
+  const [collapsed, setCollapsed] = useState(false);
+  const [compact, setCompact] = useState(false);
+  const toggleLabel = t(collapsed ? "admin.nav.expand" : "admin.nav.collapse");
 
   return (
-    <PageShell title={t("admin.title")} description={t("admin.description")}>
-      <nav aria-label={t("admin.title")} className="mb-6 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        <ul className="flex min-w-max items-center gap-1 rounded-soj-md border border-soj-line bg-soj-bg-raised p-1">
-          {tabs.map((tab) => (
-            <li key={tab.key}>
-              <LocalizedLink
-                href={tab.path}
-                aria-current={tab.key === active ? "page" : undefined}
-                className={cn(
-                  "block rounded-soj-sm px-3 py-1.5 text-sm transition",
-                  "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-soj-accent",
-                  tab.key === active ? "bg-soj-surface text-soj-text" : "text-soj-muted hover:bg-soj-surface/70 hover:text-soj-text",
-                )}
+    <PageShell className="py-7">
+      {!modules.length ? (
+        children
+      ) : (
+        <div className={styles.workspace} data-collapsed={collapsed} data-compact={compact}>
+          <aside className={styles.rail}>
+            <div className={styles.heading}>
+              <h1 data-rail-title className={collapsed ? "sr-only" : undefined}>{t("admin.title")}</h1>
+              <button
+                type="button"
+                aria-label={toggleLabel}
+                title={toggleLabel}
+                aria-expanded={!collapsed}
+                aria-controls="admin-nav"
+                onClick={() => setCollapsed(!collapsed)}
               >
-                {t(tab.labelKey)}
+                <PanelLeft size={18} className={collapsed ? "rotate-180" : undefined} />
+              </button>
+            </div>
+            <nav id="admin-nav" aria-label={t("admin.title")}>
+              <LocalizedLink
+                href="/admin"
+                title={t("admin.tab.overview")}
+                aria-current={active === "overview" ? "page" : undefined}
+              >
+                <LayoutDashboard size={18} />
+                <span>{t("admin.tab.overview")}</span>
               </LocalizedLink>
-            </li>
-          ))}
-        </ul>
-      </nav>
-      <div className="min-w-0">{children}</div>
+              {(["resources", "access"] as const).map((group) => {
+                const items = groups[group].flatMap((key) => modules.filter((item) => item.key === key));
+                if (!items.length) return null;
+                return (
+                  <div key={group} className={styles.group}>
+                    <p>{t(`admin.nav.${group}`)}</p>
+                    {items.map(({ key, path, labelKey }) => {
+                      const Icon = moduleIcons[key];
+                      return (
+                        <LocalizedLink
+                          key={key}
+                          href={path}
+                          title={t(labelKey)}
+                          aria-current={active === key ? "page" : undefined}
+                        >
+                          <Icon size={18} />
+                          <span>{t(labelKey)}</span>
+                        </LocalizedLink>
+                      );
+                    })}
+                  </div>
+                );
+              })}
+            </nav>
+            {active !== "overview" &&
+              modules.some((item) => item.key === active && item.permission !== "contest.create") && (
+                <div className={styles.settings}>
+                  <button
+                    type="button"
+                    aria-pressed={compact}
+                    onClick={() => setCompact(!compact)}
+                    title={t("admin.nav.compact")}
+                  >
+                    <RowsCompact size={18} />
+                    <span>{t("admin.nav.compact")}</span>
+                    {compact && !collapsed && <Check className="ml-auto" size={15} />}
+                  </button>
+                </div>
+              )}
+          </aside>
+          <div className={styles.content} key={active}>
+            {children}
+          </div>
+        </div>
+      )}
     </PageShell>
   );
 }

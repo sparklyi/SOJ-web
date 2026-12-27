@@ -47,7 +47,7 @@ export const ProblemSubmitPanelLoader = forwardRef<ProblemSubmitHandle, ProblemS
   }, [initialLanguages.length, t]);
 
   return (
-    <div className="grid gap-3">
+    <div className="h-full min-h-0">
       {state.status === "loading" ? <p className="rounded-soj-md border border-soj-line/55 bg-soj-bg-raised/60 px-3 py-2 text-sm text-soj-muted">{t("problems.loadingLanguageCatalog")}</p> : null}
       {state.status === "error" ? (
         <p className="rounded-soj-md border border-soj-warning/35 bg-soj-warning/10 px-3 py-2 text-sm text-soj-muted">{state.message}</p>

@@ -1,4 +1,4 @@
-import type { LucideIcon } from "lucide-react";
+import type { GlyphIcon } from "@/components/icons";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/ui/cn";
 
@@ -10,7 +10,7 @@ import { cn } from "@/lib/ui/cn";
  * 所有可能为空的分区都应落到这个组件上。
  */
 type EmptyStateProps = {
-  icon?: LucideIcon;
+  icon?: GlyphIcon;
   title: ReactNode;
   description?: ReactNode;
   action?: ReactNode;

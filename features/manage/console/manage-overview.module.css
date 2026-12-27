@@ -1,0 +1,38 @@
+.layout { display: grid; gap: 22px; align-items: start; }
+.layout[data-split="true"] { grid-template-columns: minmax(0,1.55fr) minmax(360px,1fr); }
+.module { min-width: 0; }
+.module a { outline-offset: -3px; }
+.heading {
+  position: relative;
+  display: flex;
+  align-items: center;
+  padding: 21px 24px;
+  overflow: hidden;
+  isolation: isolate;
+  border-bottom: 1px solid var(--color-soj-line);
+}
+.heading > div { display: grid; gap: 9px; }
+.heading:has(.art) {
+  min-height: 164px;
+  padding: 32px;
+  background: linear-gradient(110deg, transparent, color-mix(in srgb,var(--color-soj-accent) 6%, transparent));
+}
+.heading:has(.art) > div { max-width: 64%; }
+.heading h2 { display: flex; gap: 10px; align-items: center; font-size: 19px; font-weight: 630; }
+.heading:has(.art) h2 { font-size: 24px; }
+.heading h2 span { font: 500 16px var(--font-mono); color: var(--color-soj-muted); }
+.heading h2 > svg:first-child, .all { color: var(--color-soj-accent); }
+.heading h2 > svg:last-child { transition: transform .2s; }
+.heading:hover h2 > svg:last-child { transform: translate(3px,-3px); }
+.heading:hover h2, .row:hover strong { color: var(--color-soj-accent); }
+.heading p, .message { color: var(--color-soj-muted); font-size: 14px; line-height: 1.7; }
+.message { padding: 24px; }
+.art { position: absolute; bottom: 0; right: 0; z-index: -1; color: var(--color-soj-accent); width: min(51%,395px); mask-image: linear-gradient(90deg,transparent,black 48%); transition: transform .48s; }
+.heading:hover .art { transform: scale(1.06); }
+.row { display: flex; align-items: center; gap: clamp(12px,1.3vw,20px); padding: 17px 24px; font-size: 14px; }
+.module:has(.art) .row { padding-block: 22px; }
+.module li + li { border-top: 1px solid var(--color-soj-line); }
+.row strong { font-weight: 560; font-size: 15px; margin-right: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+a.row:hover { background: var(--color-soj-surface); }
+.all { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 18px; border-top: 1px solid var(--color-soj-line); font-size: 14px; font-weight: 540; }
+.all:hover { background: var(--color-soj-surface); }

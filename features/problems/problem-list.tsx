@@ -1,29 +1,40 @@
 "use client";
 
-import { SearchX } from "lucide-react";
+import { useState, type ReactNode } from "react";
+import { SearchX } from "@/components/icons";
+import { useSearchParams } from "next/navigation";
 import type { ProblemSummary } from "@/lib/api/types";
 import { EmptyState } from "@/components/ui/empty-state";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { Table, TableHead, TableHeaderCell, TableRow } from "@/components/ui/table";
+import { problemHref, type ProblemFilter } from "@/lib/domain/problem";
+import { Collection } from "@/components/soj/collection";
+import { ProblemInspector, ProblemPreview } from "./problem-preview";
 import { ProblemRow } from "./problem-row";
 
-type ProblemListProps = {
+export function ProblemList({
+  problems,
+  showTags,
+  filter,
+  split,
+  footer,
+}: {
+  split: boolean;
+  footer: ReactNode;
   problems: ProblemSummary[];
-};
-
-/**
- * 题库表格。
- *
- * 表头吸顶，长列表滚动时不丢列名；列宽按内容固定，
- * 保证难度/通过率/状态纵向成列，扫读时不需要重新找基准。
- *
- * 只有四列，而且在 1280 宽度下也不需要横向滚动——列数本身就是一种设计决定：
- * 能放进一屏、并且每一列都参与「要不要做这道题」这个判断的，才留下。
- *
- * 总数及翻页由外层分页组件展示。
- */
-export function ProblemList({ problems }: ProblemListProps) {
+  showTags: boolean;
+  filter: ProblemFilter;
+}) {
+  const [preview, setPreview] = useState<{ index: number; trigger: HTMLElement }>();
   const { t, locale } = useI18n();
+  const params = useSearchParams();
+  function tagHref(id: number) {
+    const next = new URLSearchParams(params.toString());
+    next.delete("page");
+    if (next.get("tag_id") === String(id)) next.delete("tag_id");
+    else next.set("tag_id", String(id));
+    return next.size ? `/problems?${next}` : "/problems";
+  }
 
   if (problems.length === 0) {
     return <EmptyState icon={SearchX} title={t("problems.noMatching")} description={t("problems.noMatchingDescription")} />;
@@ -31,22 +42,52 @@ export function ProblemList({ problems }: ProblemListProps) {
 
   return (
     <>
-      <div className="overflow-x-auto">
-        <Table>
-          <TableHead sticky>
-            <TableRow>
-              <TableHeaderCell className="min-w-64">{t("problems.table.problem")}</TableHeaderCell>
-              <TableHeaderCell className="w-24">{t("problems.table.difficulty")}</TableHeaderCell>
-              <TableHeaderCell className="w-36 text-right">{t("problems.table.acceptance")}</TableHeaderCell>
-            </TableRow>
-          </TableHead>
-          <tbody>
-            {problems.map((problem) => (
-              <ProblemRow key={problem.id} problem={problem} t={t} locale={locale} />
-            ))}
-          </tbody>
-        </Table>
-      </div>
+      <Collection
+        items={problems}
+        split={split}
+        label={t("browse.panel")}
+        footer={footer}
+        preview={(problem) => <ProblemInspector problem={problem} filter={filter} />}
+      >
+        {(selected, select) => (
+          <Table aria-label={t("problems.pageTitle")} className="table-fixed">
+            <TableHead sticky>
+              <TableRow>
+                <TableHeaderCell className="pl-6">{t("problems.table.problem")}</TableHeaderCell>
+                {showTags && <TableHeaderCell className="w-[24%]">{t("problems.table.tags")}</TableHeaderCell>}
+                <TableHeaderCell className="w-[14%]">{t("problems.table.difficulty")}</TableHeaderCell>
+                <TableHeaderCell className="w-[24%] text-right">
+                  <span data-rate>{t("problems.table.acceptance")}</span>
+                </TableHeaderCell>
+              </TableRow>
+            </TableHead>
+            <tbody>
+              {problems.map((problem, index) => (
+                <ProblemRow
+                  key={problem.id}
+                  href={problemHref(filter, problem.id)}
+                  selected={selected}
+                  select={select}
+                  problem={problem}
+                  t={t}
+                  locale={locale}
+                  tagHref={showTags ? tagHref : undefined}
+                  onPreview={(trigger) => setPreview({ index, trigger })}
+                />
+              ))}
+            </tbody>
+          </Table>
+        )}
+      </Collection>
+      {preview && (
+        <ProblemPreview
+          problems={problems}
+          filter={filter}
+          initialIndex={preview.index}
+          trigger={preview.trigger}
+          onClose={() => setPreview(undefined)}
+        />
+      )}
     </>
   );
 }

@@ -1,260 +1,234 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
+import { toast } from "sonner";
 import { PermissionGate } from "@/components/auth/permission-gate";
-import { LocalizedLink } from "@/components/i18n/localized-link";
+import { useAuthedData } from "@/components/auth/use-authed-data";
+import { Check, CircleCheck, FileText, History, Inbox, ListChecks, RefreshCw, RotateCcw, UserRound } from "@/components/icons";
 import { PageShell } from "@/components/layout/page-shell";
 import { useAuth } from "@/components/providers/auth-provider";
 import { useI18n } from "@/components/providers/i18n-provider";
+import { DifficultyLabel } from "@/components/soj/difficulty-composition";
 import { StatusPill } from "@/components/soj/status-pill";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Panel, PanelHeader } from "@/components/ui/panel";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { createBrowserApiClient } from "@/lib/api/client";
 import type { AuthoringProblem, ProblemReviewEvent, ReviewDecision } from "@/lib/api/types";
 import { canDecideReview, gatePermissions } from "@/lib/auth/gates";
-import { problemDifficultyLabelKey, problemVisibilityLabelKey } from "@/lib/domain/problem";
+import { problemVisibilityLabelKey } from "@/lib/domain/problem";
 import type { MessageKey } from "@/lib/i18n/messages";
-import type { Translator } from "@/lib/i18n/translate";
 import { publicationStatusMessageKey } from "../authoring/publication-status";
+import { getProblem } from "../api";
+import { StatementContent } from "../authoring/steps/statement-preview";
 import { decideProblemReview, listProblemReviewEvents, listProblemReviewQueue } from "./api";
 
-type QueueState =
-  | { status: "loading" }
-  | { status: "error"; message: string }
-  | { status: "ready"; problems: AuthoringProblem[] };
-
-export function ReviewWorkspace() {
+export function ReviewWorkspace({ initialId }: { initialId?: number } = {}) {
   const { t } = useI18n();
-
+  const { user } = useAuth();
   return (
-    <PageShell title={t("review.title")} description={t("review.description")}>
+    <PageShell icon={CircleCheck} title={t("review.title")} description={t("review.description")}>
       <PermissionGate anyOf={gatePermissions["problem.review.queue"]}>
-        <ReviewQueue />
+        <ReviewWorkspaceContent key={user?.id} initialId={initialId} />
       </PermissionGate>
     </PageShell>
   );
 }
 
-function ReviewQueue() {
-  const { t } = useI18n();
-  const { user, can } = useAuth();
-  const [state, setState] = useState<QueueState>({ status: "loading" });
-  const [selectedId, setSelectedId] = useState<number | null>(null);
-  const [eventState, setEventState] = useState<{ problemId: number; events: ProblemReviewEvent[] } | null>(null);
-  const [comment, setComment] = useState("");
-  const [pending, setPending] = useState<ReviewDecision | null>(null);
-  const [feedback, setFeedback] = useState<{ tone: "success" | "danger"; message: string } | null>(null);
-
-  const loadQueue = useCallback(async () => {
-    try {
-      const result = await listProblemReviewQueue(createBrowserApiClient());
-      setState({ status: "ready", problems: result.items });
-      setSelectedId((current) => (current && result.items.some((problem) => problem.id === current) ? current : (result.items[0]?.id ?? null)));
-    } catch (cause) {
-      setState({ status: "error", message: cause instanceof Error ? cause.message : t("review.decisionFailed") });
-    }
-  }, [t]);
-
-  useEffect(() => {
-    let active = true;
-
-    async function start() {
-      try {
-        const result = await listProblemReviewQueue(createBrowserApiClient());
-        if (!active) return;
-        setState({ status: "ready", problems: result.items });
-        setSelectedId((current) => (current && result.items.some((problem) => problem.id === current) ? current : (result.items[0]?.id ?? null)));
-      } catch (cause) {
-        if (active) setState({ status: "error", message: cause instanceof Error ? cause.message : t("review.decisionFailed") });
-      }
-    }
-
-    void start();
-
-    return () => {
-      active = false;
-    };
-  }, [t]);
-
-  useEffect(() => {
-    if (selectedId === null) return;
-
-    let active = true;
-    const problemId = selectedId;
-
-    listProblemReviewEvents(problemId, createBrowserApiClient())
-      .then((result) => {
-        if (active) setEventState({ problemId, events: result });
-      })
-      .catch(() => {
-        if (active) setEventState({ problemId, events: [] });
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [selectedId]);
-
-  // Events are keyed by problem so a stale response for a previous selection is
-  // never rendered against the current one.
-  const events = eventState && eventState.problemId === selectedId ? eventState.events : [];
-  const selected = state.status === "ready" ? state.problems.find((problem) => problem.id === selectedId) : undefined;
-  const selfReviewBlocked = selected && selected.ownerUserId === user?.id && !can("problem.manage_all");
-  const canDecide = !selfReviewBlocked && canDecideReview(can);
-  const trimmedComment = comment.trim();
-
-  async function submitDecision(decision: ReviewDecision) {
-    if (!selected || !canDecide || pending || (decision === "request_changes" && !trimmedComment)) return;
-    setPending(decision);
-    setFeedback(null);
-    try {
-      await decideProblemReview(selected.id, decision, trimmedComment, createBrowserApiClient());
-      setComment("");
-      setFeedback({ tone: "success", message: decision === "approve" ? t("review.decisionApproved") : t("review.decisionSentBack") });
-      await loadQueue();
-    } catch (cause) {
-      setFeedback({ tone: "danger", message: cause instanceof Error ? cause.message : t("review.decisionFailed") });
-    } finally {
-      setPending(null);
-    }
-  }
-
-  if (state.status === "loading") {
-    return <BoardState message={t("status.pending")} />;
-  }
-
-  if (state.status === "error") {
-    return <BoardState message={state.message} tone="danger" />;
-  }
-
-  if (state.problems.length === 0) {
-    return <BoardState message={t("review.queueEmpty")} />;
-  }
-
+function ReviewWorkspaceContent({ initialId }: { initialId?: number }) {
+  const [revision, setRevision] = useState(0);
+  // A comment is private to this reviewer, problem and tab. Do not carry it
+  // into the next decision when changing the selection or reloading the queue.
+  const [drafts, setDrafts] = useState<Record<number, string>>({});
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,320px)_minmax(0,1fr)]">
-      <section className="min-w-0 rounded-soj-lg border border-soj-line/70 bg-soj-surface/50 p-4">
-        <h2 className="mb-3 text-sm font-medium text-soj-text">{t("review.queue")}</h2>
-        <ul className="grid gap-2">
-          {state.problems.map((problem) => (
+    <ReviewQueue
+      key={revision}
+      initialId={initialId}
+      reload={() => setRevision((value) => value + 1)}
+      drafts={drafts}
+      write={(id, text) => setDrafts((current) => ({ ...current, [id]: text }))}
+    />
+  );
+}
+
+type QueueProps = { initialId?: number; reload: () => void; drafts: Record<number, string>; write: (id: number, text: string) => void };
+
+function ReviewQueue({ initialId, reload, drafts, write }: QueueProps) {
+  const { t } = useI18n();
+  const state = useAuthedData(() => listProblemReviewQueue(createBrowserApiClient()));
+  const [selectedId, setSelectedId] = useState<number | undefined>(initialId);
+  if (state.status === "loading") return <Skeleton className="h-80" />;
+  const refresh = (
+    <Button type="button" variant="ghost" size="sm" iconOnly aria-label={t("common.refresh")} onClick={reload}>
+      <RefreshCw size={16} />
+    </Button>
+  );
+  if (state.status !== "ready" || !state.data.items.length) {
+    return (
+      <Panel>
+        <EmptyState
+          icon={Inbox}
+          title={t(state.status === "ready" ? "review.queueEmpty" : "common.loadError")}
+          action={refresh}
+        />
+      </Panel>
+    );
+  }
+  const problems = state.data.items;
+  const selected = problems.find((problem) => problem.id === selectedId) ?? problems[0];
+  return (
+    <div className="grid grid-cols-[minmax(210px,21%)_minmax(0,1fr)_minmax(280px,26%)] items-start gap-5">
+      <Panel variant="flush" className="min-w-0">
+        <PanelHeader
+          title={
+            <span className="flex items-center gap-2">
+              <ListChecks size={16} className="text-soj-accent" />
+              {t("review.queue")}
+            </span>
+          }
+          className="items-center py-3"
+          action={refresh}
+        />
+        <ul className="grid max-h-[60dvh] grid-cols-1 gap-1 overflow-auto p-2">
+          {problems.map((problem) => (
             <li key={problem.id}>
-              <button
+              <Button
                 type="button"
-                onClick={() => {
-                  if (problem.id !== selectedId) setComment("");
-                  setSelectedId(problem.id);
-                  setFeedback(null);
-                }}
-                className={
-                  problem.id === selectedId
-                    ? "w-full rounded-soj-md border border-soj-accent/60 bg-soj-accent/10 px-3 py-2 text-left"
-                    : "w-full rounded-soj-md border border-soj-line/70 bg-soj-bg-raised/60 px-3 py-2 text-left transition hover:border-soj-accent/40"
-                }
+                size="bare"
+                variant="ghost"
+                aria-pressed={problem.id === selected.id}
+                onClick={() => setSelectedId(problem.id)}
+                className="grid w-full grid-cols-1 justify-items-stretch gap-1 rounded-soj-md px-3 py-3 text-left aria-pressed:border-soj-accent/20 aria-pressed:bg-soj-accent/8 aria-pressed:text-soj-accent"
               >
-                <span className="block truncate text-sm text-soj-text">{problem.title}</span>
-                <span className="mt-1 block font-mono text-xs text-soj-muted">#{problem.id}</span>
-              </button>
+                <span className="truncate text-[15px] font-semibold">{problem.title}</span>
+                <span className="truncate font-mono text-xs font-normal text-soj-muted">#{problem.id}</span>
+              </Button>
             </li>
           ))}
         </ul>
-      </section>
-
-      <section className="min-w-0 grid gap-4">
-        {selected ? (
-          <>
-            <div className="rounded-soj-lg border border-soj-line/70 bg-soj-surface/50 p-5">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <h2 className="truncate text-lg font-medium text-soj-text">{selected.title}</h2>
-                  <p className="mt-1 font-mono text-xs text-soj-muted">
-                    #{selected.id}
-                  </p>
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  {/* 这两枚徽标此前一个把状态硬编码成「审核中」，一个直接把枚举渲染出去
-                      （界面上就出现 `public`）；下面那行难度渲染的是 `medium`。
-                      同一个页面里中文标签和英文枚举混排。 */}
-                  <StatusPill tone="info">{t(publicationStatusMessageKey(selected.publicationStatus))}</StatusPill>
-                  <StatusPill>{t(problemVisibilityLabelKey[selected.visibility])}</StatusPill>
-                </div>
-              </div>
-              <div className="mt-4 flex flex-wrap gap-4 text-xs text-soj-muted">
-                <span>
-                  {t("home.difficulty")}: <span className="font-mono text-soj-text">{t(problemDifficultyLabelKey[selected.difficulty])}</span>
-                </span>
-                <span>
-                  {t("roles.userId")}: <span className="font-mono text-soj-text">{selected.ownerUserId}</span>
-                </span>
-                <LocalizedLink className="text-soj-accent transition hover:opacity-80" href={`/manage/problems`}>
-                  {t("nav.account.authorProblems")}
-                </LocalizedLink>
-              </div>
-
-              <div className="mt-5 grid gap-3 border-t border-soj-line/70 pt-5">
-                {selfReviewBlocked ? (
-                  <p className="text-sm text-soj-warning">{t("review.selfReviewBlocked")}</p>
-                ) : canDecide ? (
-                  <>
-                    <Textarea
-                      name="review-comment"
-                      maxLength={1000}
-                      label={t("review.comment")}
-                      value={comment}
-                      onChange={(event) => setComment(event.target.value)}
-                      placeholder={t("review.commentPlaceholder")}
-                      helperText={t("review.commentHint")}
-                      rows={3}
-                    />
-                    <div className="flex flex-wrap gap-3">
-                      <Button disabled={pending !== null} loading={pending === "approve"} onClick={() => void submitDecision("approve")}>
-                        {t("review.approve")}
-                      </Button>
-                      <Button
-                        variant="danger"
-                        disabled={pending !== null || !trimmedComment}
-                        loading={pending === "request_changes"}
-                        onClick={() => void submitDecision("request_changes")}
-                      >
-                        {t("review.requestChanges")}
-                      </Button>
-                    </div>
-                  </>
-                ) : null}
-                {feedback ? (
-                  <p className={feedback.tone === "danger" ? "text-sm text-soj-danger" : "text-sm text-soj-success"}>{feedback.message}</p>
-                ) : null}
-              </div>
-            </div>
-
-            <div className="rounded-soj-lg border border-soj-line/70 bg-soj-surface/50 p-5">
-              <h3 className="mb-3 text-sm font-medium text-soj-text">{t("review.events")}</h3>
-              {events.length === 0 ? (
-                <p className="text-sm text-soj-muted">{t("review.eventsEmpty")}</p>
-              ) : (
-                <ol className="grid gap-3">
-                  {events.map((event) => (
-                    <li key={event.id} className="rounded-soj-md border border-soj-line/60 bg-soj-bg-raised/50 p-3">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <StatusPill tone={event.decision === "approve" ? "success" : event.decision === "request_changes" ? "warning" : "info"}>
-                          {decisionLabel(event.decision, t)}
-                        </StatusPill>
-                        <span className="font-mono text-xs text-soj-muted">
-                          {t(publicationStatusMessageKey(event.fromStatus))} → {t(publicationStatusMessageKey(event.toStatus))}
-                        </span>
-                        <span className="font-mono text-xs text-soj-muted">{formatTimestamp(event.createdAt)}</span>
-                      </div>
-                      {event.comment ? <p className="mt-2 text-sm leading-6 text-soj-muted">{event.comment}</p> : null}
-                    </li>
-                  ))}
-                </ol>
-              )}
-            </div>
-          </>
-        ) : (
-          <BoardState message={t("review.selectPrompt")} />
-        )}
-      </section>
+      </Panel>
+      <ReviewStatement key={selected.id} problem={selected} />
+      <aside className="grid min-w-0 grid-cols-1 gap-4">
+        <Decision
+          problem={selected}
+          comment={drafts[selected.id] ?? ""}
+          edit={(text) => write(selected.id, text)}
+          done={reload}
+        />
+        <ReviewHistory key={`history-${selected.id}`} id={selected.id} />
+      </aside>
     </div>
+  );
+}
+
+function ReviewStatement({ problem }: { problem: AuthoringProblem }) {
+  const { t } = useI18n();
+  // Reviewers can read a submitted statement, but the authoring endpoint requires edit rights.
+  const state = useAuthedData(() => getProblem(problem.id, createBrowserApiClient()));
+  return (
+    <Panel variant="flush" className="min-w-0">
+      <header className="grid gap-3 border-b border-soj-line p-5">
+        <div className="flex flex-wrap items-center gap-3">
+          <h2 className="mr-auto text-xl font-semibold wrap-anywhere">{problem.title}</h2>
+          <DifficultyLabel difficulty={problem.difficulty} t={t} />
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <StatusPill tone="info">{t(publicationStatusMessageKey(problem.publicationStatus))}</StatusPill>
+          <StatusPill>{t(problemVisibilityLabelKey[problem.visibility])}</StatusPill>
+          {state.status === "ready" && <StatusPill>{t("review.samples", { count: state.data.samples.length })}</StatusPill>}
+          <span
+            className="ml-auto inline-flex items-center gap-1.5 font-mono text-xs text-soj-muted"
+            title={t("roles.userId")}
+          >
+            <UserRound size={14} />#{problem.ownerUserId}
+          </span>
+        </div>
+      </header>
+      <div
+        role="region"
+        aria-label={t("problem.statement")}
+        tabIndex={0}
+        className="grid max-h-[max(380px,calc(100dvh-var(--soj-nav-height)-290px))] grid-cols-1 gap-5 overflow-y-auto p-5 focus-visible:-outline-offset-2"
+      >
+        {state.status === "loading" ? (
+          <Skeleton className="h-48" />
+        ) : state.status !== "ready" ? (
+          <EmptyState icon={Inbox} title={t("common.loadError")} />
+        ) : state.data.content.trim() ? (
+          <StatementContent value={state.data} />
+        ) : (
+          <EmptyState icon={FileText} title={t("review.noStatement")} />
+        )}
+      </div>
+    </Panel>
+  );
+}
+
+type DecisionProps = { problem: AuthoringProblem; comment: string; edit: (value: string) => void; done: () => void };
+
+function Decision({ problem, comment, edit, done }: DecisionProps) {
+  const { t } = useI18n();
+  const { user, can } = useAuth();
+  const [pending, setPending] = useState<ReviewDecision>();
+  const [error, setError] = useState<{ problemId: number; message: string }>();
+
+  if (problem.ownerUserId === user?.id && !can("problem.manage_all")) {
+    return <Panel className="p-5 text-sm text-soj-warning">{t("review.selfReviewBlocked")}</Panel>;
+  }
+  if (!canDecideReview(can)) return null;
+
+  async function decide(action: ReviewDecision) {
+    if (pending || (action === "request_changes" && !comment.trim())) return;
+    setPending(action);
+    setError(undefined);
+    try {
+      await decideProblemReview(problem.id, action, comment.trim(), createBrowserApiClient());
+      edit("");
+      toast.success(t(action === "approve" ? "review.decisionApproved" : "review.decisionSentBack"));
+      done();
+    } catch (cause) {
+      setError({ problemId: problem.id, message: cause instanceof Error ? cause.message : t("review.decisionFailed") });
+    } finally {
+      setPending(undefined);
+    }
+  }
+
+  return (
+    <Panel className="grid gap-4 p-5">
+      <Textarea
+        name="review-comment"
+        label={t("review.comment")}
+        value={comment}
+        onChange={(event) => edit(event.target.value)}
+        placeholder={t("review.commentPlaceholder")}
+        helperText={t("review.commentHint")}
+        rows={5}
+        disabled={!!pending}
+      />
+      {error?.problemId === problem.id && (
+        <p role="alert" className="text-sm text-soj-danger">
+          {error.message}
+        </p>
+      )}
+      <div className="grid gap-2">
+        <Button type="button" loading={pending === "approve"} disabled={!!pending} onClick={() => void decide("approve")}>
+          {!pending && <Check size={16} />}
+          {t("review.approve")}
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          loading={pending === "request_changes"}
+          disabled={!!pending || !comment.trim()}
+          onClick={() => void decide("request_changes")}
+        >
+          {!pending && <RotateCcw size={16} />}
+          {t("review.requestChanges")}
+        </Button>
+      </div>
+    </Panel>
   );
 }
 
@@ -264,19 +238,52 @@ const decisionKeys: Record<ProblemReviewEvent["decision"], MessageKey> = {
   request_changes: "review.decisionRequestChanges",
 };
 
-function decisionLabel(decision: ProblemReviewEvent["decision"], t: Translator) {
-  return t(decisionKeys[decision]);
-}
-
-function formatTimestamp(value: string) {
-  const date = new Date(value);
-  return Number.isFinite(date.getTime()) ? date.toISOString().slice(0, 16).replace("T", " ") : value;
-}
-
-function BoardState({ message, tone = "neutral" }: { message: string; tone?: "neutral" | "danger" }) {
+function ReviewHistory({ id }: { id: number }) {
+  const { t, locale } = useI18n();
+  const state = useAuthedData(() => listProblemReviewEvents(id, createBrowserApiClient()));
+  const formatter = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short", hourCycle: "h23" });
   return (
-    <div className="rounded-soj-lg border border-soj-line/70 bg-soj-surface/50 px-6 py-10 text-center text-sm text-soj-muted">
-      <span className={tone === "danger" ? "text-soj-danger" : undefined}>{message}</span>
-    </div>
+    <Panel variant="flush">
+      <PanelHeader
+        title={
+          <span className="flex items-center gap-2">
+            <History size={16} className="text-soj-accent" />
+            {t("review.events")}
+          </span>
+        }
+      />
+      {state.status === "loading" ? (
+        <Skeleton className="m-5 h-16" />
+      ) : state.status !== "ready" || !state.data.length ? (
+        <p className="p-5 text-sm text-soj-muted">
+          {t(state.status === "ready" ? "review.eventsEmpty" : "common.loadError")}
+        </p>
+      ) : (
+        <ol
+          tabIndex={0}
+          aria-label={t("review.events")}
+          className="grid max-h-[40dvh] divide-y divide-soj-line overflow-auto px-5 focus-visible:-outline-offset-2"
+        >
+          {state.data.map((event) => (
+            <li key={event.id} className="grid justify-items-start gap-2 py-4">
+              <StatusPill
+                tone={event.decision === "approve" ? "success" : event.decision === "request_changes" ? "warning" : "info"}
+              >
+                {t(decisionKeys[event.decision])}
+              </StatusPill>
+              <p className="text-[13px] text-soj-muted">
+                {t(publicationStatusMessageKey(event.fromStatus))} → {t(publicationStatusMessageKey(event.toStatus))}
+              </p>
+              {event.comment && <p className="text-sm leading-6 wrap-anywhere">{event.comment}</p>}
+              <time className="text-xs text-soj-faint" dateTime={event.createdAt}>
+                {Number.isFinite(Date.parse(event.createdAt))
+                  ? formatter.format(Date.parse(event.createdAt))
+                  : event.createdAt}
+              </time>
+            </li>
+          ))}
+        </ol>
+      )}
+    </Panel>
   );
 }

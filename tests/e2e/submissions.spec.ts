@@ -4,7 +4,7 @@ import { injectSession } from "./helpers/session";
 test("submission history and source require login", async ({ page }) => {
   for (const path of ["/submissions", "/submissions/5"]) {
     await page.goto(path);
-    await expect(page.getByText("Sign in to continue", { exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Sign in to continue", level: 1 })).toBeVisible();
     await expect(page.getByRole("region", { name: "Source code" })).toHaveCount(0);
   }
 });

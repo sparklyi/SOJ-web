@@ -1,18 +1,20 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { type FormEvent, useEffect, useMemo, useState } from "react";
+import { type FormEvent, useMemo, useState } from "react";
 import { useBrowserSessionAvailable } from "@/components/auth/use-browser-session";
 import { LocalizedLink } from "@/components/i18n/localized-link";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { KeyRound, ArrowRight, UserRoundPlus } from "@/components/icons";
 import { StatusPill } from "@/components/soj/status-pill";
 import { createBrowserApiClient } from "@/lib/api/client";
 import { getApiMode } from "@/lib/api/mode";
 import type { ContestStatus, ContestSummary } from "@/lib/api/types";
-import { restoreSession } from "@/lib/auth/session";
-import { contestRegistrationUserKey, isContestRegistered, subscribeToContestRegistrationChanges } from "@/lib/domain/contest-registration-session";
+import { restoreBrowserSession } from "@/lib/auth/session";
+import { useLocalContestRegistration } from "../use-local-contest-registration";
 import { parsePositiveId } from "@/lib/domain/id";
 import type { MessageKey } from "@/lib/i18n/messages";
 
@@ -39,10 +41,7 @@ export function ContestRegistration({ contest, onPrivateCancel }: ContestRegistr
   const hasSession = useBrowserSessionAvailable();
   const locallyRegistered = useLocalContestRegistration(contest.id, apiMode === "mock");
   const [state, setState] = useState<
-    | { status: "idle" }
-    | { status: "pending" }
-    | { status: "success" }
-    | { status: "error"; message: string }
+    { status: "idle" } | { status: "pending" } | { status: "success" } | { status: "error"; message: string }
   >({ status: "idle" });
   const [changed, setChanged] = useState<boolean>();
   const registered = changed ?? (contest.registered || (apiMode === "mock" && locallyRegistered));
@@ -50,7 +49,11 @@ export function ContestRegistration({ contest, onPrivateCancel }: ContestRegistr
   const open = contest.status === "scheduled";
   const statusPill = useMemo(() => {
     if (registered) return <StatusPill tone="success">{t("status.registered")}</StatusPill>;
-    return <StatusPill tone={open ? "accent" : "warning"}>{open ? t("contests.registration.open") : t("contests.registration.closed")}</StatusPill>;
+    return (
+      <StatusPill tone={open ? "accent" : "warning"}>
+        {open ? t("contests.registration.open") : t("contests.registration.closed")}
+      </StatusPill>
+    );
   }, [open, registered, t]);
 
   async function cancel() {
@@ -66,18 +69,32 @@ export function ContestRegistration({ contest, onPrivateCancel }: ContestRegistr
   }
 
   return (
-    <section aria-label={t("contests.list.access")} className="soj-contest-access grid grid-cols-[minmax(0,1fr)] gap-4 p-4">
+    <section aria-label={t("contests.list.access")} className="soj-panel grid grid-cols-[minmax(0,1fr)] gap-5 p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-xl font-semibold">{t("contests.registration.access")}</h2>
+        <h2 className="text-lg font-semibold">{t("contests.registration.access")}</h2>
         {statusPill}
       </div>
 
       <p className="text-sm leading-6 text-soj-muted">{t(hintByStatus[contest.status])}</p>
 
-      {state.status === "error" ? <p className="text-sm text-soj-danger" role="alert">{state.message}</p> : null}
-      {state.status === "success" ? <p className="text-sm text-soj-muted" role="status">{t("contests.registration.saved")}</p> : null}
+      {state.status === "error" ? (
+        <p className="text-sm text-soj-danger" role="alert">
+          {state.message}
+        </p>
+      ) : null}
+      {state.status === "success" ? (
+        <p className="text-sm text-soj-muted" role="status">
+          {t("contests.registration.saved")}
+        </p>
+      ) : null}
       {registered && open ? (
-        <Button type="button" variant="secondary" disabled={needsSession} loading={state.status === "pending"} onClick={cancel}>
+        <Button
+          type="button"
+          variant="secondary"
+          disabled={needsSession}
+          loading={state.status === "pending"}
+          onClick={cancel}
+        >
           {t("contests.registration.cancel")}
         </Button>
       ) : contest.canSubmit && firstProblemId ? (
@@ -86,6 +103,7 @@ export function ContestRegistration({ contest, onPrivateCancel }: ContestRegistr
           href={`/contests/${contest.id}/problems/${firstProblemId}`}
         >
           {t("contests.registration.enter")}
+          <ArrowRight size={16} />
         </LocalizedLink>
       ) : open ? (
         <RegistrationForm
@@ -110,12 +128,22 @@ export function ContestInviteEntry() {
   const router = useRouter();
 
   return (
-    <details className="soj-panel mb-4 p-4">
-      <summary className="cursor-pointer text-sm font-medium">{t("contests.registration.byInvite")}</summary>
-      <div className="mt-4 max-w-md">
+    <Dialog>
+      <DialogTrigger asChild>
+        <Button type="button" variant="outline">
+          <KeyRound size={16} />
+          {t("contests.registration.byInvite")}
+        </Button>
+      </DialogTrigger>
+      <DialogContent className="p-7">
+        <DialogTitle className="flex items-center gap-3 text-xl">
+          <KeyRound size={21} className="text-soj-accent" />
+          {t("contests.registration.byInvite")}
+        </DialogTitle>
+        <DialogDescription className="mb-6">{t("contests.registration.inviteHint")}</DialogDescription>
         <RegistrationForm requireInvite onRegistered={(id) => router.push(localize(`/contests/${id}`))} />
-      </div>
-    </details>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -130,14 +158,15 @@ export function RegistrationForm({ contestId, requireInvite, onRegistered }: Reg
   const hasSession = useBrowserSessionAvailable();
   const [idInput, setIdInput] = useState("");
   const [displayName, setDisplayName] = useState(() => {
-    const user = browserSession()?.user;
+    const user = restoreBrowserSession()?.user;
     return user?.displayName ?? user?.handle ?? "";
   });
   const [inviteCode, setInviteCode] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const id = contestId ?? parsePositiveId(idInput);
-  const canRegister = hasSession && !pending && id !== null && displayName.trim() !== "" && (!requireInvite || inviteCode.trim() !== "");
+  const canRegister =
+    hasSession && !pending && id !== null && displayName.trim() !== "" && (!requireInvite || inviteCode.trim() !== "");
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -152,8 +181,13 @@ export function RegistrationForm({ contestId, requireInvite, onRegistered }: Reg
       });
     } catch (cause) {
       // A rejected invitation must not reveal whether the contest exists or when it starts.
-      setError(requireInvite ? t("contests.registration.inviteFailed")
-        : cause instanceof Error ? cause.message : t("contests.registration.failed"));
+      setError(
+        requireInvite
+          ? t("contests.registration.inviteFailed")
+          : cause instanceof Error
+            ? cause.message
+            : t("contests.registration.failed"),
+      );
       return;
     } finally {
       setPending(false);
@@ -195,9 +229,18 @@ export function RegistrationForm({ contestId, requireInvite, onRegistered }: Reg
           value={inviteCode}
         />
       ) : null}
-      {error ? <p className="text-sm text-soj-danger" role="alert">{error}</p> : null}
+      {error ? (
+        <p className="text-sm text-soj-danger" role="alert">
+          {error}
+        </p>
+      ) : null}
       <Button disabled={!canRegister} loading={pending} type="submit" size="lg">
-        {!hasSession ? t("contests.registration.signInToRegister") : pending ? t("contests.registration.registering") : t("contests.registration.register")}
+        {!pending && <UserRoundPlus size={17} />}
+        {!hasSession
+          ? t("contests.registration.signInToRegister")
+          : pending
+            ? t("contests.registration.registering")
+            : t("contests.registration.register")}
       </Button>
       {!hasSession ? (
         <p className="text-sm text-soj-muted">
@@ -209,32 +252,4 @@ export function RegistrationForm({ contestId, requireInvite, onRegistered }: Reg
       ) : null}
     </form>
   );
-}
-
-function browserSession() {
-  if (typeof window === "undefined") return null;
-  return restoreSession(window.localStorage);
-}
-
-function browserUserKey() {
-  return contestRegistrationUserKey(browserSession()?.user);
-}
-
-function useLocalContestRegistration(contestId: number, enabled: boolean) {
-  const [registered, setRegistered] = useState(false);
-
-  useEffect(() => {
-    if (!enabled) {
-      return;
-    }
-
-    function update() {
-      setRegistered(isContestRegistered(window.localStorage, browserUserKey(), contestId));
-    }
-
-    update();
-    return subscribeToContestRegistrationChanges(update);
-  }, [contestId, enabled]);
-
-  return registered;
 }

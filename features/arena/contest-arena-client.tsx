@@ -13,12 +13,17 @@ import { ContestArenaPage } from "@/features/arena/contest-arena-page";
  * 这里只在已登录的前提下带 token 取数；「比赛不存在」由共用状态组件渲染。
  */
 export function ContestArenaClient({ contestId }: { contestId: number }) {
-  const state = useAuthedData(() =>
-    Promise.all([
-      getContest(contestId, createBrowserApiClient()),
-      getContestArenaEvents(contestId, createBrowserApiClient()),
-      getContestScoreboard(contestId, createBrowserApiClient()),
-    ]),
+  const state = useAuthedData(
+    () =>
+      Promise.all([
+        getContest(contestId, createBrowserApiClient()),
+        getContestArenaEvents(contestId, createBrowserApiClient()),
+        getContestScoreboard(contestId, createBrowserApiClient()),
+      ]),
+    {
+      intervalMs: 30_000,
+      while: ([contest, , board]) => board.view !== "final" && (contest.status === "running" || contest.status === "frozen"),
+    },
   );
 
   return (

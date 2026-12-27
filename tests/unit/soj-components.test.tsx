@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 import { I18nProvider } from "@/components/providers/i18n-provider";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import { CodeWorkspace, isPristineSource } from "@/components/soj/code-workspace";
 import { ScoreboardGrid } from "@/components/soj/scoreboard-grid";
 import { SubmissionTimeline } from "@/components/soj/submission-timeline";
@@ -20,19 +21,10 @@ const previousApiMode = process.env.NEXT_PUBLIC_SOJ_API_MODE;
 
 // jsdom 里跑不了真正的 CodeMirror：换成等价的 textarea，
 // 但保留 value/onChange 契约，编辑行为依然被测到。
-vi.mock("@uiw/react-codemirror", () => ({
-  default: (props: { value: string; onChange: (value: string) => void; "aria-label"?: string }) => (
-    <textarea
-      aria-label={props["aria-label"]}
-      value={props.value}
-      onChange={(event) => props.onChange(event.target.value)}
-      readOnly={false}
-    />
-  ),
-}));
+vi.mock("@uiw/react-codemirror", () => import("./helpers/code-editor"));
 
 function renderWithLocale(ui: ReactNode) {
-  return render(<I18nProvider locale="en">{ui}</I18nProvider>);
+  return render(<I18nProvider locale="en">{ui}</I18nProvider>, { wrapper: TooltipProvider });
 }
 
 vi.mock("@/lib/api/client", () => ({

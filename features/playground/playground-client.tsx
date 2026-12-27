@@ -1,10 +1,17 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { LockKeyhole } from "lucide-react";
+import { LockKeyhole, Play, SquareTerminal, Terminal } from "@/components/icons";
+import { WorkspaceFrame } from "@/components/soj/workspace-frame";
+import { WorkspaceSplit } from "@/components/soj/workspace-split";
+import { ShortcutModifier } from "@/components/ui/shortcut-modifier";
+import { Skeleton } from "@/components/ui/skeleton";
+import { runShortcut } from "@/features/runs/run-shortcut";
 import type { JudgeLanguage } from "@/lib/api/types";
-import { LocalizedLink } from "@/components/i18n/localized-link";
+import { SignInLink } from "@/features/auth/auth-dialog";
 import { useI18n } from "@/components/providers/i18n-provider";
+import { browserStorage } from "@/lib/browser-storage";
+import { usePageCommand } from "@/components/providers/page-commands";
 import { useBrowserSessionAvailable } from "@/components/auth/use-browser-session";
 import { CodeWorkspace, StdinField, type WorkspaceValue } from "@/components/soj/code-workspace";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -130,13 +137,15 @@ export function PlaygroundClient() {
   const canRun = !needsSession && hasCode && !isRunning;
 
   const handleRun = useCallback(() => {
-    if (needsSession || !workspace || !languageId || !workspace.sourceCode.trim()) return;
+    if (!canRun || !workspace || !languageId) return;
     void run({
       languageId,
       sourceCode: workspace.sourceCode,
       stdin: workspace.stdin,
     });
-  }, [languageId, needsSession, run, workspace]);
+  }, [canRun, languageId, run, workspace]);
+
+  usePageCommand("playground.runAction", canRun ? handleRun : null);
 
   const catalogNotice = useMemo(() => {
     if (catalogState === "loading") return t("playground.loadingLanguages");
@@ -146,27 +155,41 @@ export function PlaygroundClient() {
   }, [catalogMessage, catalogState, languages.length, t]);
 
   return (
-    <div className="grid gap-4">
+    <WorkspaceFrame onKeyDownCapture={runShortcut(handleRun)}>
+      <header className="flex min-h-11 items-center justify-between">
+        <h1 className="flex items-center gap-3 text-[28px] font-semibold tracking-tight">
+          <SquareTerminal size={26} className="text-soj-accent" />{t("playground.title")}
+        </h1>
+        <div className="flex items-center gap-3">
+          {!needsSession && (
+            <kbd className="font-mono text-xs text-soj-muted">
+              <ShortcutModifier /> + Enter
+            </kbd>
+          )}
+          <Button
+            type="button"
+            disabled={!canRun}
+            loading={isRunning}
+            onClick={handleRun}
+            aria-keyshortcuts="Control+Enter Meta+Enter"
+          >
+            {!isRunning && <Play size={15} aria-hidden />}
+            {needsSession ? t("playground.signInToRun") : isRunning ? t("playground.running") : t("playground.runAction")}
+          </Button>
+        </div>
+      </header>
       {catalogNotice ? (
-        <p className="rounded-soj-md border border-soj-warning/35 bg-soj-warning/10 px-3 py-2 text-sm text-soj-muted">
-          {catalogNotice}
-        </p>
-      ) : null}
-
-      {/*
-        左编辑器、右操作列，整块撑满视口。
-
-        宽度：编辑器拿「全部剩余宽度」，不再套一层 max-width——
-        这个页面就是来看代码的，任何居中留白都是从编辑器身上割走的。
-        右列固定 340px：只装运行按钮、stdin 和输出，不需要更宽。
-
-        高度：`100dvh - 215px`（导航 69 + 壳内边距 64 + 页头 82）而不是固定
-        像素。固定高度配不固定高度的窗口，要么底下留一大块空白，要么把编辑器
-        截掉；右列同时是满高 flex 列、输出面板 `flex-1`，两边高度自然对齐。
-      */}
-      <section className="grid w-full min-w-0 grid-cols-[minmax(0,1fr)] gap-4 lg:h-[calc(100dvh-215px)] lg:min-h-[520px] lg:grid-cols-[minmax(0,1fr)_340px]">
-        <div className="h-[420px] min-h-0 min-w-0 lg:h-full">
-          {workspace ? (
+        catalogState === "loading" ? (
+          <div role="status"><span className="sr-only">{catalogNotice}</span><Skeleton className="h-[60vh]" /></div>
+        ) : (
+          <p role="alert" className="rounded-soj-md border border-soj-warning/35 bg-soj-warning/10 px-4 py-3 text-sm text-soj-text">
+            {catalogNotice}
+          </p>
+        )
+      ) : workspace && (
+        <WorkspaceSplit
+          leftSize="67%"
+          left={
             <CodeWorkspace
               languages={languages}
               initialLanguageId={workspace.languageId}
@@ -175,56 +198,47 @@ export function PlaygroundClient() {
               fill
               showStdin={false}
             />
-          ) : null}
-        </div>
-
-        <div className="flex min-h-0 min-w-0 flex-col gap-3">
-          <Button type="button" size="lg" className="w-full" disabled={!canRun} onClick={handleRun}>
-            {needsSession
-              ? t("playground.signInToRun")
-              : isRunning
-                ? t("playground.running")
-                : t("playground.runAction")}
-          </Button>
-
-          {workspace ? (
-            <StdinField
-              value={workspace.stdin}
-              onChange={(stdin) => handleWorkspaceChange({ ...workspace, stdin })}
-              className="min-h-24"
-              showHint={false}
-            />
-          ) : null}
-
-          <Panel variant="flush" className="flex min-h-0 flex-1 flex-col" aria-label={t("playground.output")}>
-            <PanelHeader title={t("playground.output")} className="shrink-0" />
-            <PanelBody className="min-h-0 flex-1 overflow-auto">
-              {needsSession ? (
-                <EmptyState
-                  className="h-full"
-                  icon={LockKeyhole}
-                  title={t("playground.signInToRun")}
-                  description={t("playground.signInHint")}
-                  action={
-                    <LocalizedLink className={buttonVariants({ variant: "solid", size: "sm" })} href="/auth/login">
-                      {t("problems.signIn")}
-                    </LocalizedLink>
-                  }
+          }
+          right={
+            <div className="flex h-full min-w-0 flex-col gap-4">
+              <Panel className="p-4">
+                <StdinField
+                  value={workspace.stdin}
+                  onChange={(stdin) => handleWorkspaceChange({ ...workspace, stdin })}
+                  className="h-[16dvh] max-h-[30dvh] min-h-24 bg-soj-surface/50"
+                  showHint={false}
                 />
-              ) : runState.status === "idle" ? (
-                <p className="text-sm text-soj-muted">{t("playground.outputIdle")}</p>
-              ) : (
-                <RunResultView state={runState} onContinuePolling={() => void continuePolling()} />
-              )}
-            </PanelBody>
-          </Panel>
-        </div>
-      </section>
-    </div>
+              </Panel>
+              <Panel variant="flush" className="flex min-h-0 flex-1 flex-col" aria-label={t("playground.output")}>
+                <PanelHeader
+                  title={<span className="flex items-center gap-2"><Terminal size={17} className="text-soj-accent" aria-hidden />{t("playground.output")}</span>}
+                  className="shrink-0"
+                />
+                <PanelBody className="flex min-h-0 flex-1 flex-col overflow-auto py-4">
+                  {needsSession ? (
+                    <EmptyState
+                      className="my-auto"
+                      compact
+                      icon={LockKeyhole}
+                      title={t("playground.signInToRun")}
+                      description={t("playground.signInHint")}
+                      action={
+                        <SignInLink className={buttonVariants({ variant: "secondary", size: "sm" })}>
+                          {t("problems.signIn")}
+                        </SignInLink>
+                      }
+                    />
+                  ) : runState.status === "idle" ? (
+                    <EmptyState className="my-auto" compact icon={SquareTerminal} title={t("playground.outputIdle")} />
+                  ) : (
+                    <RunResultView state={runState} onContinuePolling={() => void continuePolling()} />
+                  )}
+                </PanelBody>
+              </Panel>
+            </div>
+          }
+        />
+      )}
+    </WorkspaceFrame>
   );
-}
-
-function browserStorage(): Storage | undefined {
-  if (typeof window === "undefined") return undefined;
-  return window.localStorage;
 }

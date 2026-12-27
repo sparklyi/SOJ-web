@@ -27,6 +27,16 @@ describe("api mode", () => {
     expect(problems.items.length).toBeGreaterThanOrEqual(8);
   });
 
+  it("scopes a judge's account history without widening a participant's access", async () => {
+    const judge = createMockAdapter({ currentUser: { ...mockAdminUser, id: 88 } });
+    const participant = createMockAdapter({ currentUser: mockUser });
+    const own = await participant.submissions.list();
+    expect(own.total).toBeGreaterThan(0);
+    await expect(judge.submissions.list({ userId: 88 })).resolves.toMatchObject({ total: 0 });
+    await expect(judge.submissions.list({ userId: mockUser.id })).resolves.toEqual(own);
+    await expect(participant.submissions.list({ userId: 88 })).resolves.toEqual(own);
+  });
+
   it("includes contests in mock mode", async () => {
     const client = createMockAdapter({ currentUser: mockUser });
     const contests = await client.contests.list();

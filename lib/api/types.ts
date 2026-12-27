@@ -518,7 +518,7 @@ export type PageResult<T> = {
 export type AvailableRole = { code: string; displayName: string };
 export type AdminUserPage = PageResult<AdminUser> & { availableRoles: AvailableRole[] };
 export type PageFilter = { page?: number; pageSize?: number };
-export type SubmissionFilter = PageFilter & { contestId?: number };
+export type SubmissionFilter = PageFilter & { contestId?: number; userId?: number };
 
 export type ApiClient = {
   auth: {

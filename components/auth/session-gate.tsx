@@ -8,7 +8,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 /** Contests and submissions require a validated browser identity. The public
  * catalog and published public statements can be rendered anonymously. */
-export function SessionGate({ children }: { children: ReactNode }) {
+export function SessionGate({ children, heading = "h1" }: { children: ReactNode; heading?: "h1" | "h2" }) {
   const { status } = useAuth();
   const { t } = useI18n();
 
@@ -25,6 +25,7 @@ export function SessionGate({ children }: { children: ReactNode }) {
   if (status === "anonymous") {
     return (
       <AuthWall
+        heading={heading}
         title={t("gate.signInRequired")}
         body={t("gate.signInBody")}
         actionHref="/auth/login"

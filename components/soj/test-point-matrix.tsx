@@ -1,4 +1,5 @@
 import type { JudgeStatus } from "@/lib/api/types";
+import { verdictLabel } from "@/lib/domain/submission";
 import { cn } from "@/lib/ui/cn";
 
 type TestPoint = {
@@ -26,7 +27,7 @@ const statusClass: Record<JudgeStatus, string> = {
  * 短码（AC / WA / TLE …）是 OJ 圈的通用约定，不随语言变化，
  * 所以这里不需要走 i18n；颜色之外还有文字，色盲读者也读得到。
  */
-const statusCode: Record<JudgeStatus, string> = {
+export const statusCode: Record<JudgeStatus, string> = {
   queued: "…",
   frozen: "…",
   running: "…",
@@ -45,7 +46,7 @@ export function TestPointMatrix({ points }: { points: TestPoint[] }) {
   return (
     <div className="grid content-start grid-cols-[repeat(auto-fill,minmax(78px,1fr))] gap-2">
       {points.map((point) => (
-        <div key={point.index} className={cn("soj-test-point px-2 py-2 text-center font-mono text-xs", statusClass[point.status] ?? "border-soj-line bg-soj-surface text-soj-muted")}>
+        <div key={point.index} title={verdictLabel(point.status)} className={cn("soj-test-point border px-2 py-2.5 text-center font-mono text-[13px]", statusClass[point.status] ?? "border-soj-line bg-soj-surface text-soj-muted")}>
           <div>#{point.index}</div>
           <div className="mt-1">{statusCode[point.status] ?? "?"}</div>
         </div>

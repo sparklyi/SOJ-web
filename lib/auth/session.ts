@@ -47,9 +47,17 @@ export function readSession(store: SessionStore) {
 }
 
 export function readBrowserSession() {
+  return fromBrowser(readSession);
+}
+
+export function restoreBrowserSession() {
+  return fromBrowser(restoreSession);
+}
+
+function fromBrowser(read: typeof readSession) {
   if (typeof window === "undefined") return null;
   try {
-    return readSession(window.localStorage);
+    return read(window.localStorage);
   } catch {
     return null;
   }

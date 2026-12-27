@@ -52,9 +52,9 @@ test("public catalog requests one page, navigates, reloads and changes page size
   await expect(rows).toHaveCount(20);
   await expect(page.getByText("250 total", { exact: true })).toBeVisible();
   expect(queries.map((query) => query.get("page"))).toEqual(["1"]);
-  await page.screenshot({ path: test.info().outputPath("catalog-top-desktop.png") });
+  await page.screenshot({ caret: "initial", path: test.info().outputPath("catalog-top-desktop.png") });
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.screenshot({ path: test.info().outputPath("catalog-top-mobile.png") });
+  await page.screenshot({ caret: "initial", path: test.info().outputPath("catalog-top-mobile.png") });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.getByRole("navigation", { name: "Pagination" }).getByRole("button", { name: "Next" }).click();
@@ -112,10 +112,10 @@ test("out-of-range pages clamp to the last page and pagination fits mobile", asy
   await expect(page.locator("tbody tr").first()).toContainText("Problem 241");
   await expect(page.getByRole("button", { name: "Next", exact: true })).toBeDisabled();
   await page.getByRole("navigation", { name: "Pagination" }).scrollIntoViewIfNeeded();
-  await page.screenshot({ path: test.info().outputPath("catalog-desktop.png") });
+  await page.screenshot({ caret: "initial", path: test.info().outputPath("catalog-desktop.png") });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("navigation", { name: "Pagination" }).scrollIntoViewIfNeeded();
-  await page.screenshot({ path: test.info().outputPath("catalog-mobile.png") });
+  await page.screenshot({ caret: "initial", path: test.info().outputPath("catalog-mobile.png") });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
 

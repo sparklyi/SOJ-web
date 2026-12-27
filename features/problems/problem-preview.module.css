@@ -1,0 +1,19 @@
+.drawer {
+  display: flex;
+  flex-direction: column;
+  inset: 16px 16px 16px auto;
+  translate: 0;
+  width: clamp(600px, 52vw, 820px);
+  max-height: none;
+  overflow: hidden;
+  outline-offset: -3px;
+}
+.drawer:focus { outline: none; }
+.drawer article { border: 0; border-radius: 0; box-shadow: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .drawer[data-state="open"] { animation: open .28s cubic-bezier(.22,.8,.24,1); }
+  @keyframes open {
+    from { opacity: 0; transform: translateX(48px); }
+    to { opacity: 1; transform: none; }
+  }
+}

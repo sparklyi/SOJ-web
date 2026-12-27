@@ -1,4 +1,4 @@
-import { Check, CircleDashed, Minus, type LucideIcon } from "lucide-react";
+import { Check, CircleDashed, Minus, type GlyphIcon } from "@/components/icons";
 import type { ProblemStatus as ProblemStatusValue } from "@/lib/api/types";
 import { cn } from "@/lib/ui/cn";
 
@@ -28,7 +28,7 @@ import { cn } from "@/lib/ui/cn";
  *    （e2e 与读屏都断言文字）。没有了胶囊，状态列回到纯排版：一行图标 + 一行词，
  *    重量与旁边的难度、通过率一致——这也是它不再「像 demo」的原因。
  */
-const statusConfig: Record<ProblemStatusValue, { icon: LucideIcon; text: string }> = {
+const statusConfig: Record<ProblemStatusValue, { icon: GlyphIcon; text: string }> = {
   accepted: { icon: Check, text: "text-soj-accent" },
   attempted: { icon: CircleDashed, text: "text-soj-muted" },
   todo: { icon: Minus, text: "text-soj-faint" },

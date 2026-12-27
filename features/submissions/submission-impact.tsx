@@ -13,11 +13,21 @@ type SubmissionWithState = SubmissionSummary & {
 
 function buildImpactItems(submission: SubmissionWithState, t: Translator): MetricFeedItem[] {
   const verdict = submission.result?.status ?? submission.status;
-  const pending = !submission.displayState.terminal || verdict === "frozen" || verdict === "system_error" || verdict === "canceled";
+  const pending =
+    !submission.displayState.terminal || verdict === "frozen" || verdict === "system_error" || verdict === "canceled";
   const solved = verdict === "accepted";
-  const state = solved ? t("submissions.impact.solved") : !submission.result && pending ? t("submissions.impact.notFinal") : t("submissions.impact.notSolved");
+  const state = solved
+    ? t("submissions.impact.solved")
+    : !submission.result && pending
+      ? t("submissions.impact.notFinal")
+      : t("submissions.impact.notSolved");
   return [
-    { id: "contest", label: t("submissions.page.contest"), value: submission.contestTitle ?? `Contest #${submission.contestId}`, tone: "accent" },
+    {
+      id: "contest",
+      label: t("submissions.page.contest"),
+      value: submission.contestTitle ?? `${t("submissions.page.contest")} #${submission.contestId}`,
+      tone: "accent",
+    },
     { id: "state", label: t("submissions.impact.acceptedState"), value: state, tone: solved ? "success" : "neutral" },
   ];
 }
@@ -26,11 +36,11 @@ export function SubmissionImpact({ submission }: { submission: SubmissionWithSta
   const { t } = useI18n();
 
   return (
-    <section aria-label={t("submissions.impact.ariaLabel")} className="soj-submission-detail-panel grid content-start grid-cols-[minmax(0,1fr)] gap-4 p-5">
+    <section aria-label={t("submissions.impact.ariaLabel")} className="soj-panel grid grid-cols-1 gap-3 p-6">
       <div>
-        <h2 className="text-xl font-semibold">{t("submissions.impact.title")}</h2>
+        <h2 className="text-lg font-semibold">{t("submissions.impact.title")}</h2>
       </div>
-      <MetricFeed items={buildImpactItems(submission, t)} />
+      <MetricFeed className="border-0 shadow-none" items={buildImpactItems(submission, t)} />
     </section>
   );
 }

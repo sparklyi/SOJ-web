@@ -1,7 +1,9 @@
 "use client";
 
+import { toast } from "sonner";
 import { FormEvent, useEffect, useState } from "react";
-import { Search } from "lucide-react";
+import { SearchField } from "@/components/ui/search-field";
+import { Globe2, LockKeyhole, SlidersHorizontal, UserRound } from "@/components/icons";
 import { PermissionGate } from "@/components/auth/permission-gate";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { StatusPill } from "@/components/soj/status-pill";
@@ -11,7 +13,10 @@ import { Input } from "@/components/ui/input";
 import { Pagination } from "@/components/ui/pagination";
 import { Panel, PanelBody, PanelHeader } from "@/components/ui/panel";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Table, TableCell, TableHead, TableHeaderCell, TableRow } from "@/components/ui/table";
+import { FilterStrip } from "@/components/ui/filter-strip";
+import { HistoryLink } from "@/features/admin/audit/history-link";
+import { AdminTable } from "@/features/admin/console/admin-table";
+import { TableCell, TableHead, TableHeaderCell, TableRow } from "@/components/ui/table";
 import { createBrowserApiClient } from "@/lib/api/client";
 import type { AuthoringProblem, ProblemPublicationStatus, ProblemVisibility } from "@/lib/api/types";
 import type { MessageKey } from "@/lib/i18n/messages";
@@ -54,13 +59,13 @@ export function ProblemAdmin() {
 
 function ProblemBoard() {
   const { t } = useI18n();
+  const [advanced, setAdvanced] = useState(false);
   const [draft, setDraft] = useState<FilterState>(emptyFilter);
   const [applied, setApplied] = useState<FilterState>(emptyFilter);
   const [state, setState] = useState<ListState>({ status: "loading" });
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [pendingId, setPendingId] = useState<number | null>(null);
-  const [feedback, setFeedback] = useState<{ tone: "success" | "danger"; message: string } | null>(null);
   const [reloadToken, setReloadToken] = useState(0);
 
   useEffect(() => {
@@ -105,18 +110,17 @@ function ProblemBoard() {
 
   async function toggleArchive(problem: AuthoringProblem) {
     setPendingId(problem.id);
-    setFeedback(null);
     try {
       if (problem.deletedAt) {
         await restoreAdminProblem(problem.id, createBrowserApiClient());
-        setFeedback({ tone: "success", message: t("admin.problems.restored") });
+        toast.success(t("admin.problems.restored"));
       } else {
         await archiveAdminProblem(problem.id, createBrowserApiClient());
-        setFeedback({ tone: "success", message: t("admin.problems.archived") });
+        toast.success(t("admin.problems.archived"));
       }
       setReloadToken((token) => token + 1);
     } catch (cause) {
-      setFeedback({ tone: "danger", message: cause instanceof Error ? cause.message : t("admin.problems.failed") });
+      toast.error(cause instanceof Error ? cause.message : t("admin.problems.failed"));
     } finally {
       setPendingId(null);
     }
@@ -124,82 +128,100 @@ function ProblemBoard() {
 
   return (
     <div>
-      <form onSubmit={submitFilter} className="grid gap-3 border-b border-soj-line px-4 py-4 md:grid-cols-2 xl:grid-cols-5">
-        <Input
-          name="admin-problem-keyword"
-          label={t("admin.problems.keyword")}
-          value={draft.keyword}
-          onChange={(event) => setDraft((current) => ({ ...current, keyword: event.target.value }))}
-        />
-        <Input
-          name="admin-problem-owner"
-          label={t("admin.problems.owner")}
-          placeholder={t("admin.problems.ownerPlaceholder")}
-          value={draft.owner}
-          onChange={(event) => setDraft((current) => ({ ...current, owner: event.target.value }))}
-        />
-        <div className="grid content-end gap-2">
-          <span className="text-sm text-soj-text">{t("admin.status")}</span>
-          <Select
+      <form onSubmit={submitFilter} className="grid gap-4 border-b border-soj-line px-5 py-4">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+          <FilterStrip
+            label={t("admin.status")}
             value={draft.status}
-            onValueChange={(value) => setDraft((current) => ({ ...current, status: value as FilterState["status"] }))}
-          >
-            <SelectTrigger className="w-full" aria-label={t("admin.status")}>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">{t("admin.problems.allStatuses")}</SelectItem>
-              {publicationStatuses.map((status) => (
-                <SelectItem key={status} value={status}>
-                  {t(publicationStatusKey(status))}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-        <div className="grid content-end gap-2">
-          <span className="text-sm text-soj-text">{t("admin.problems.visibility")}</span>
-          <Select
-            value={draft.visibility}
-            onValueChange={(value) => setDraft((current) => ({ ...current, visibility: value as FilterState["visibility"] }))}
-          >
-            <SelectTrigger className="w-full" aria-label={t("admin.problems.visibility")}>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">{t("admin.problems.allVisibilities")}</SelectItem>
-              {visibilities.map((visibility) => (
-                <SelectItem key={visibility} value={visibility}>
-                  {t(visibilityKey(visibility))}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-        <div className="flex items-end gap-2">
-          <Input
-            name="admin-problem-tag" type="number" min={1} step={1}
-            label={t("admin.problems.tag")}
-            value={draft.tag}
-            onChange={(event) => setDraft((current) => ({ ...current, tag: event.target.value }))}
-          />
-          <Button type="submit" variant="secondary" size="md" aria-label={t("admin.filter")}>
-            <Search aria-hidden className="h-4 w-4" />
-            {t("admin.filter")}
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="md"
-            onClick={() => {
-              setDraft(emptyFilter);
+            options={["all", ...publicationStatuses] as const}
+            onChange={(status) => {
+              const next = { ...draft, status };
+              setDraft(next);
               setPage(1);
-              setApplied(emptyFilter);
-              setReloadToken((token) => token + 1);
+              setApplied(next);
             }}
           >
-            {t("admin.reset")}
-          </Button>
+            {(status) => t(status === "all" ? "admin.filters.all" : publicationStatusKey(status))}
+          </FilterStrip>
+          <div className="ml-auto flex flex-1 items-center justify-end gap-2">
+            <SearchField
+              wrapperClassName="min-w-40 max-w-[320px] flex-1"
+              name="admin-problem-keyword"
+              label={t("admin.problems.keyword")}
+              value={draft.keyword}
+              onChange={(event) => setDraft((current) => ({ ...current, keyword: event.target.value }))}
+            />
+
+            <Button
+              type="button"
+              aria-expanded={advanced}
+              aria-controls="more-problem-filters"
+              variant="outline"
+              onClick={() => setAdvanced(!advanced)}
+            >
+              <SlidersHorizontal size={15} />
+              {t("admin.filters.advanced")}
+              {(draft.tag || draft.owner || draft.visibility !== "all") && (
+                <span className="size-1.5 rounded-full bg-soj-accent" />
+              )}
+            </Button>
+            <Button type="submit" variant="secondary">
+              {t("admin.filter")}
+            </Button>
+          </div>
+        </div>
+        <div hidden={!advanced} id="more-problem-filters">
+          <div className="grid grid-cols-[1fr_1fr_0.7fr_auto] items-end gap-4 [&_input]:h-10">
+            <Input
+              name="admin-problem-owner"
+              label={t("admin.problems.owner")}
+              placeholder={t("admin.problems.ownerPlaceholder")}
+              value={draft.owner}
+              onChange={(event) => setDraft((current) => ({ ...current, owner: event.target.value }))}
+            />
+            <div className="grid content-end gap-2">
+              <span className="text-sm text-soj-text">{t("admin.problems.visibility")}</span>
+              <Select
+                value={draft.visibility}
+                onValueChange={(value) =>
+                  setDraft((current) => ({ ...current, visibility: value as FilterState["visibility"] }))
+                }
+              >
+                <SelectTrigger className="w-full" aria-label={t("admin.problems.visibility")}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">{t("admin.problems.allVisibilities")}</SelectItem>
+                  {visibilities.map((visibility) => (
+                    <SelectItem key={visibility} value={visibility}>
+                      {t(visibilityKey(visibility))}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <Input
+              name="admin-problem-tag"
+              type="number"
+              min={1}
+              step={1}
+              label={t("admin.problems.tag")}
+              value={draft.tag}
+              onChange={(event) => setDraft((current) => ({ ...current, tag: event.target.value }))}
+            />
+
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => {
+                setDraft(emptyFilter);
+                setPage(1);
+                setApplied(emptyFilter);
+              }}
+            >
+              {t("admin.reset")}
+            </Button>
+          </div>
         </div>
       </form>
 
@@ -209,8 +231,8 @@ function ProblemBoard() {
         <EmptyState title={t("admin.empty")} description={t("admin.problems.description")} compact />
       ) : null}
       {state.status === "ready" && state.problems.length > 0 ? (
-        <Table>
-          <TableHead>
+        <AdminTable>
+          <TableHead sticky>
             <TableRow>
               <TableHeaderCell>{t("admin.problems.problem")}</TableHeaderCell>
               <TableHeaderCell>{t("admin.problems.owner")}</TableHeaderCell>
@@ -223,34 +245,63 @@ function ProblemBoard() {
             {state.problems.map((problem) => (
               <TableRow key={problem.id}>
                 <TableCell>
-                  <span className="text-sm text-soj-text">{problem.title}</span>
+                  <span className="text-[15px] font-semibold wrap-anywhere text-soj-text">{problem.title}</span>
                   <span className="mt-0.5 block font-mono text-xs text-soj-faint">
-                    #{problem.id} · {problem.tags.map((tag) => `${tag.name} (#${tag.id})`).join(", ")}
+                    P{problem.id}
+                    {problem.tags.map((tag) => (
+                      <button
+                        type="button"
+                        className="ml-2 rounded-soj-sm bg-soj-surface px-1.5 py-0.5 hover:text-soj-accent"
+                        key={tag.id}
+                        onClick={() => {
+                          const next = { ...draft, tag: String(tag.id) };
+                          setAdvanced(true);
+                          setDraft(next);
+                          setPage(1);
+                          setApplied(next);
+                        }}
+                      >
+                        {tag.name} #{tag.id}
+                      </button>
+                    ))}
                   </span>
                 </TableCell>
-                <TableCell className="font-mono text-xs text-soj-muted">#{problem.ownerUserId}</TableCell>
+                <TableCell className="font-mono text-[13px] text-soj-muted">
+                  <span className="inline-flex items-center gap-1.5">
+                    <UserRound size={14} />#{problem.ownerUserId}
+                  </span>
+                </TableCell>
                 <TableCell>
                   <StatusPill tone={publicationTone(problem.publicationStatus)}>
                     {t(publicationStatusKey(problem.publicationStatus))}
                   </StatusPill>
                   {problem.deletedAt ? <StatusPill tone="danger">{t("admin.problems.deleted")}</StatusPill> : null}
                 </TableCell>
-                <TableCell className="text-xs text-soj-muted">{t(visibilityKey(problem.visibility))}</TableCell>
+                <TableCell className="text-[13px] text-soj-muted">
+                  <span className="inline-flex items-center gap-2">
+                    {problem.visibility === "public" ? <Globe2 size={15} /> : <LockKeyhole size={15} />}
+                    {t(visibilityKey(problem.visibility))}
+                  </span>
+                </TableCell>
                 <TableCell className="text-right">
-                  <Button
-                    type="button"
-                    variant={problem.deletedAt ? "solid" : "danger"}
-                    size="sm"
-                    loading={pendingId === problem.id}
-                    onClick={() => void toggleArchive(problem)}
-                  >
-                    {problem.deletedAt ? t("admin.problems.restore") : t("admin.problems.archive")}
-                  </Button>
+                  <div className="flex items-center justify-end gap-2">
+                    <HistoryLink type="problem" id={problem.id} />
+                    <Button
+                      type="button"
+                      variant={problem.deletedAt ? "solid" : "outline"}
+                      className={problem.deletedAt ? undefined : "hover:border-soj-danger/30 hover:text-soj-danger"}
+                      size="sm"
+                      loading={pendingId === problem.id}
+                      onClick={() => void toggleArchive(problem)}
+                    >
+                      {problem.deletedAt ? t("admin.problems.restore") : t("admin.problems.archive")}
+                    </Button>
+                  </div>
                 </TableCell>
               </TableRow>
             ))}
           </tbody>
-        </Table>
+        </AdminTable>
       ) : null}
       {state.status === "ready" ? (
         <Pagination
@@ -263,11 +314,6 @@ function ProblemBoard() {
             setPageSize(size);
           }}
         />
-      ) : null}
-      {feedback ? (
-        <p className={feedback.tone === "danger" ? "px-4 py-3 text-sm text-soj-danger" : "px-4 py-3 text-sm text-soj-success"}>
-          {feedback.message}
-        </p>
       ) : null}
     </div>
   );

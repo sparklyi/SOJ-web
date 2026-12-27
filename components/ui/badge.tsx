@@ -2,24 +2,17 @@ import { cva, type VariantProps } from "class-variance-authority";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/ui/cn";
 
-/**
- * Badge 是品牌里唯一的状态标签原语。
- *
- * 设计取向：低饱和底色 + 同色文字 + 1px 同色描边，不使用实心色块。
- * 实心色块在深色底上会形成一排高亮方块，是「报表难看」的主要来源；
- * 低饱和方案能承载同样的语义，同时让曜石蓝强调色保持唯一性。
- */
 const badgeVariants = cva(
-  "inline-flex w-fit shrink-0 items-center gap-1.5 whitespace-nowrap rounded-soj-sm border font-mono leading-none",
+  "inline-flex w-fit shrink-0 items-center gap-1.5 whitespace-nowrap rounded-soj-sm border font-medium leading-tight",
   {
     variants: {
       tone: {
-        neutral: "border-soj-line-strong bg-soj-surface text-soj-muted",
-        accent: "border-soj-accent/40 bg-soj-accent/10 text-soj-accent",
-        success: "border-soj-success/40 bg-soj-success/10 text-soj-success",
-        warning: "border-soj-warning/40 bg-soj-warning/10 text-soj-warning",
-        danger: "border-soj-danger/40 bg-soj-danger/10 text-soj-danger",
-        info: "border-soj-info/40 bg-soj-info/10 text-soj-info",
+        neutral: "border-soj-line bg-soj-surface text-soj-muted",
+        accent: "border-soj-accent/20 bg-soj-accent/8 text-soj-accent",
+        success: "border-soj-success/20 bg-soj-success/8 text-soj-success",
+        warning: "border-soj-warning/20 bg-soj-warning/8 text-soj-warning",
+        danger: "border-soj-danger/20 bg-soj-danger/8 text-soj-danger",
+        info: "border-soj-info/20 bg-soj-info/8 text-soj-info",
       },
       size: {
         sm: "px-1.5 py-0.5 text-xs",

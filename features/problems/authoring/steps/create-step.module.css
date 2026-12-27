@@ -1,0 +1,58 @@
+.create {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(276px,1fr);
+  align-items: start;
+  gap: 20px;
+}
+.form { display: grid; gap: 28px; padding: clamp(24px,2.5vw,44px); }
+.form header { display: grid; gap: 8px; }
+.form h2, .preview h2 { font-size: 22px; font-weight: 625; line-height: 1.36; overflow-wrap: anywhere; }
+.form p, .preview p { font-size: 14px; line-height: 1.65; color: var(--color-soj-muted); }
+.options { display: flex; flex-wrap: wrap; gap: 12px; }
+.options button {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  padding: 16px;
+  gap: 10px;
+  color: var(--color-soj-muted);
+  font-size: 14px;
+  font-weight: 550;
+  border-radius: var(--radius-soj-md);
+  border: 1px solid var(--color-soj-line);
+  transition: border-color .15s, background-color .15s;
+}
+.options button:hover { border-color: var(--color-soj-line-strong); }
+.options button[aria-pressed="true"] {
+  color: var(--color-soj-accent);
+  background: color-mix(in srgb,var(--color-soj-accent) 5%,transparent);
+  border-color: color-mix(in srgb,var(--color-soj-accent) 70%,transparent);
+}
+.options button:first-child:not([aria-pressed="true"]) svg { opacity: .4; }
+.preview {
+  position: sticky;
+  top: calc(var(--soj-nav-height) + 22px);
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  border: 1px solid var(--color-soj-line);
+  border-radius: var(--radius-soj-lg);
+  background: var(--color-soj-bg-raised);
+  padding: 0 26px 28px;
+  box-shadow: var(--soj-shadow-panel);
+  overflow: hidden;
+}
+.art {
+  width: calc(100% + 52px);
+  max-width: none;
+  margin-inline: -26px;
+  margin-bottom: 6px;
+  border-bottom: 1px solid var(--color-soj-line);
+  color: var(--color-soj-accent);
+  background: linear-gradient(150deg, var(--color-soj-surface), color-mix(in srgb,var(--color-soj-accent) 7%,transparent));
+}
+.preview > span { color: var(--color-soj-faint); font-size: 13px; }
+.preview dl { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; color: var(--color-soj-muted); font-size: 14px; }
+.preview dl > div { display: flex; align-items: center; gap: 7px; }
+.preview dd { font-variant-numeric: tabular-nums; }

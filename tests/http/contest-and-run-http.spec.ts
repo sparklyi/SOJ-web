@@ -293,3 +293,95 @@ test("the effective verdict survives a later running attempt with separate curre
   await expect(diagnostics).toContainText("fixture-trace");
   await expect(diagnostics).not.toContainText("#600");
 });
+
+test("the account chart requests only the signed-in judge's submissions and counts each problem once", async ({ page }) => {
+  await intercept(page, async (route, path) => {
+    expect(path).toBe("submissions");
+    const query = new URL(route.request().url()).searchParams;
+    expect(query.get("user_id")).toBe(String(user.id));
+    const items = ["accepted", "wrong_answer", "accepted", "frozen"].map((status, index) => ({
+      id: index + 101, problem_id: index === 3 ? 2 : 1, user_id: user.id, language_id: 4, status,
+      submitted_at: new Date(2026, 5, index + 1).toISOString(),
+    }));
+    return ok(route, { items, total: 150, page: 1, page_size: 100 });
+  }, ["judge.inspect"]);
+  await page.goto("/en/me");
+  const progress = page.getByRole("region", { name: "Progress" });
+  await expect(progress).toContainText("Your latest 4 of 150 submissions");
+  await expect(progress.getByRole("definition")).toHaveText(["2", "1"]);
+  const recent = page.getByRole("region", { name: "Recent submissions" });
+  await expect(recent.getByRole("link")).toHaveCount(4);
+  await progress.getByRole("button", { name: "Accepted 2", exact: true }).click();
+  await expect(recent.getByRole("link")).toHaveCount(2);
+  await expect(recent.getByRole("link").first()).toHaveAttribute("href", "/en/submissions/103");
+  await recent.getByRole("button", { name: "Show all verdicts" }).click();
+  await expect(recent.getByRole("link")).toHaveCount(4);
+});
+
+test("pending submission details refresh once without reloading source when the result arrives", async ({ page }) => {
+  let reads = 0;
+  let sources = 0;
+  await intercept(page, async (route, path) => {
+    if (path === "submissions/8/source") {
+      sources++;
+      return ok(route, { source_code: "print(1)", language_id: 4 });
+    }
+    expect(path).toBe("submissions/8");
+    return ok(route, {
+      id: 8, user_id: user.id, problem_id: 1, language_id: 4, status: ++reads === 1 ? "running" : "accepted",
+      submitted_at: "2026-07-01T12:00:00Z",
+    });
+  });
+  await page.goto("/en/submissions/8");
+  await expect(page.getByText("Running", { exact: true })).toBeVisible();
+  await expect(page.getByText("Accepted", { exact: true })).toBeVisible({ timeout: 10_000 });
+  expect(reads).toBe(2);
+  expect(sources).toBe(1);
+});
+
+test("wide standings keep identity columns visible and a selected tied participant survives refresh", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.clock.install();
+  const problems = Array.from({ length: 14 }, (_, index) => ({
+    ...problem, problem_id: index + 1, label: String.fromCharCode(65 + index), display_order: index + 1,
+  }));
+  let reads = 0;
+  await intercept(page, async (route, path) => {
+    if (path === "contests/5") return ok(route, { ...contest, status: "running", problems });
+    expect(path).toBe("contests/5/scoreboard");
+    reads++;
+    const rows = Array.from({ length: 65 }, (_, index) => ({
+      rank: index === 2 ? 2 : index + 1,
+      user_id: index + 1,
+      display_name: index === 2 && reads > 1 ? "Renamed" : `Player-${index + 1}`,
+      solved_count: 1,
+      penalty_minutes: index === 2 ? 11 : 10 + index,
+      cells: [{ problem_id: 14, alias: "N", status: "accepted", attempts: 1, penalty_minutes: index === 2 ? 11 : 10 + index }],
+    }));
+    return ok(route, { contest_id: 5, view: "live", generated_at: "2026-07-01T12:00:00Z", problems, rows });
+  });
+  await page.goto("/en/contests/5/scoreboard");
+  const table = page.getByRole("table");
+  const line = table.locator("tbody tr").nth(2);
+  await expect(table.locator("tbody tr")).toHaveCount(50);
+  await expect(line.getByRole("cell").first()).toHaveText("2");
+  await expect(line.getByRole("cell").nth(4)).toHaveText("—");
+  await expect(line.getByRole("cell").last()).toHaveText("AC 11");
+  const left = await line.getByRole("cell").nth(1).boundingBox();
+  const moved = await table.evaluate((el) => {
+    const scroller = el.parentElement!;
+    scroller.scrollLeft = scroller.scrollWidth;
+    return scroller.scrollLeft;
+  });
+  expect(moved).toBeGreaterThan(0);
+  expect((await line.getByRole("cell").nth(1).boundingBox())!.x).toBeCloseTo(left!.x, 0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(1280);
+  await line.getByRole("button", { name: "Compare Player-3", exact: true }).click();
+  await line.getByRole("button", { name: "Follow Player-3", exact: true }).click();
+  await page.getByRole("button", { name: /Following/ }).click();
+  await expect(page.getByText("Tied on solves and penalty")).toBeVisible();
+  await page.clock.fastForward(31_000);
+  await expect(page.getByRole("button", { name: /Choose first participant · Renamed/ })).toBeVisible();
+  await expect(table.getByText("Renamed")).toBeVisible();
+  await expect(table.locator("tbody tr")).toHaveCount(1);
+});

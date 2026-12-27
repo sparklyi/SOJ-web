@@ -10,6 +10,7 @@ import { useAuthedData } from "@/components/auth/use-authed-data";
 import { createBrowserApiClient } from "@/lib/api/client";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { listContests } from "@/features/contests/api";
+import { ContestInviteEntry } from "./contest-registration";
 import { ContestList } from "@/features/contests/detail/contest-list";
 
 /**
@@ -58,8 +59,9 @@ function ContestPage(paging: Omit<React.ComponentProps<typeof Pagination>, "tota
 
   if (state.data.total === 0) {
     return (
-      <Panel>
+      <Panel className="grid justify-items-center gap-4 pb-6">
         <EmptyState title={t("contests.list.empty")} description={t("contests.list.emptyDescription")} />
+        <ContestInviteEntry />
       </Panel>
     );
   }

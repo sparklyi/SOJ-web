@@ -1,0 +1,88 @@
+.stats { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0,1fr); padding-block: 20px; }
+.metric {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+  padding-inline: clamp(16px,1.7vw,28px);
+  outline-offset: -3px;
+}
+.metric + .metric { border-left: 1px solid var(--color-soj-line); }
+.metric > span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 560;
+  color: var(--color-soj-muted);
+}
+.metric > span > svg:last-child { color: var(--color-soj-faint); transition: transform .16s; }
+.metric:hover > span, .metric:hover > span > svg:last-child { color: var(--color-soj-accent); }
+.metric:hover > span > svg:last-child { transform: translate(2px,-2px); }
+.metric > p { font-size: 13px; color: var(--color-soj-muted); line-height: 1.5; }
+.metric strong, .meter strong {
+  color: var(--color-soj-text);
+  font: 620 clamp(25px, 2.2vw, 36px)/1.24 var(--font-display);
+  letter-spacing: -.04em;
+}
+.placeholder { width: 64px; height: 38px; background: var(--color-soj-surface); border-radius: var(--radius-soj-md); }
+.split { display: grid; grid-template-columns: minmax(0,1.68fr) minmax(296px,1fr); gap: 20px; align-items: start; }
+.heading { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; justify-content: space-between; padding: 20px 23px; border-bottom: 1px solid var(--color-soj-line); }
+.heading h3 { display: flex; align-items: center; gap: 9px; font-size: 17px; font-weight: 630; }
+.heading h3 svg { color: var(--color-soj-accent); }
+.heading a, .detail a { display: inline-flex; align-items: center; gap: 5px; color: var(--color-soj-muted); font-size: 13px; }
+.heading a:hover, .detail a:hover { color: var(--color-soj-accent); }
+.feed { padding: 4px 22px 10px; }
+.feed li { position: relative; }
+.feed li + li { border-top: 1px solid var(--color-soj-line); }
+.feed button { display: flex; align-items: center; text-align: start; padding-block: 16px; width: 100%; gap: 13px; }
+.emblem {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-soj-md);
+  background: var(--color-soj-surface);
+  color: var(--color-soj-muted);
+  transition: color .16s, background-color .16s;
+}
+.feed button:is(:hover,[aria-expanded="true"]) .emblem { color: var(--color-soj-accent); background: color-mix(in srgb, var(--color-soj-accent) 9%, transparent); }
+.feed button > svg { color: var(--color-soj-muted); transition: transform .2s; flex-shrink: 0; }
+.feed [aria-expanded="true"] > svg { transform: rotate(180deg); }
+.event { display: grid; gap: 4px; font-size: 13px; color: var(--color-soj-muted); overflow-wrap: anywhere; }
+.event strong { font-size: 15px; font-weight: 590; color: var(--color-soj-text); }
+.feed time { margin-left: auto; font-size: 12px; color: var(--color-soj-faint); text-align: right; }
+.detail {
+  margin: -3px 0 16px 48px;
+  padding: 12px 16px;
+  background: var(--color-soj-surface);
+  border-radius: var(--radius-soj-md);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+  animation: var(--soj-enter) .16s ease-out backwards;
+}
+.detail :is(p, span) + a { margin-top: 10px; }
+.runtime { padding: 20px 23px 12px; }
+.meter { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; font-size: 16px; color: var(--color-soj-muted); }
+.meter p { font-size: 14px; margin-bottom: 8px; }
+.meter svg { width: min(42%, 150px); }
+.runtime ul { max-height: 330px; overflow-y: auto; scrollbar-width: thin; }
+.runtime li {
+  border-top: 1px solid var(--color-soj-line);
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 0;
+  font-size: 14px;
+  font-weight: 530;
+  overflow-wrap: anywhere;
+}
+.runtime li [data-on] { display: flex; gap: 7px; align-items: center; white-space: nowrap; font-weight: 440; font-size: 13px; color: var(--color-soj-faint); }
+.runtime li [data-on="true"] { color: var(--color-soj-success); }
+.runtime li [data-on]::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+@media (max-width: 1230px) {
+  .stats .metric p { display: none; }
+  .split { gap: 14px; }
+  .feed { padding-inline: 16px; }
+}

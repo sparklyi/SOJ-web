@@ -1,3 +1,6 @@
+import { Button } from "@/components/ui/button";
+import { InspectRow } from "@/components/soj/collection";
+import { Maximize } from "@/components/icons";
 import type { ProblemSummary } from "@/lib/api/types";
 import { getAcceptanceRate } from "@/lib/domain/problem";
 import { LocalizedLink } from "@/components/i18n/localized-link";
@@ -6,63 +9,78 @@ import { DifficultyLabel } from "@/components/soj/difficulty-composition";
 import { TableCell, TableRow } from "@/components/ui/table";
 import type { Translator } from "@/lib/i18n/translate";
 
-/**
- * 题库数据行。
- *
- * 这一行只保留「决定要不要做这道题」需要的东西，一共三项：
- *   题号 + 题名 + 标签  —— 这是什么、涉及什么
- *   难度                —— 我做得了吗
- *   通过率              —— 别人做起来有多难
- *
- * 删掉的列：
- *   1. **提交次数**。这是个典型的运营指标：对正在挑题的读者，「这道题被提交过 1902 次」
- *      不改变任何决定——它既不是难度（难度列已经有了），也不是我的进度。
- *      它只是让表格宽到需要横向滚动，顺带把通过率挤到视野之外。
- *   2. **操作**。每行挂一个「提交」按钮，八行就是八个按钮，全都在抢同一份注意力；
- *      而正常路径本来就是先进题目读题、再在题目页提交。
- *   3. **我的状态**。列表接口从不返回按人区分的状态，这一列过去恒为「未开始」，
- *      是假数据。公开题库不该拿一个没有来源的状态列占位。
- *
- * 标签从独立一列折进题名格里：它和题名一起回答「这是什么题」，
- * 单独占一列只为让表格更宽。折进去之后 7 列变 4 列，
- * 在 1440 甚至 1280 宽度下都不再需要横向滚动。
- *
- * 难度 → 刻度，无颜色：components/soj/difficulty-composition.tsx。
- * 这一层只负责把它贴到格子里。
- */
-export function ProblemRow({ problem, t, locale }: { problem: ProblemSummary; t: Translator; locale: string }) {
-  const acceptance = getAcceptanceRate(problem);
+type RowProps = {
+  selected?: number;
+  select: (id: number) => void;
+  problem: ProblemSummary;
+  href: string;
+  onPreview: (trigger: HTMLElement) => void;
+  t: Translator;
+  locale: string;
+  tagHref?: (id: number) => string;
+};
 
+export function ProblemRow({ problem, href, t, locale, tagHref, onPreview, selected, select }: RowProps) {
   return (
-    <TableRow>
-      <TableCell className="min-w-0">
-        <div className="grid gap-1.5">
+    <TableRow data-current={selected === problem.id} className="group relative h-[56px] focus-within:bg-soj-accent/4">
+      <TableCell className="pl-6">
+        <div className="flex min-w-0 items-center gap-2">
+          {selected !== undefined && <InspectRow id={problem.id} selected={selected === problem.id} onSelect={select} />}
           <LocalizedLink
-            href={`/problems/${problem.id}`}
-            className="flex items-baseline gap-2.5 text-soj-text transition-colors hover:text-soj-accent"
+            href={href}
+            aria-keyshortcuts="Space"
+            onKeyDown={(event) => {
+              if (event.key === " " && !event.repeat && !event.nativeEvent.isComposing) {
+                event.preventDefault();
+                onPreview(event.currentTarget);
+              }
+            }}
+            className="flex min-w-0 items-baseline gap-2.5 text-[15px] font-semibold transition-colors hover:text-soj-accent focus-visible:text-soj-accent"
           >
-            <span className="font-mono text-xs tabular-nums text-soj-muted">#{problem.id}</span>
-            <span className="truncate font-medium">{problem.title}</span>
-          </LocalizedLink>
-          {problem.tags.length > 0 ? (
-            <span className="flex flex-wrap gap-1.5">
-              {problem.tags.map((tag) => (
-                <span
-                  key={tag.id}
-                  className="rounded-soj-sm border border-soj-line px-1.5 py-0.5 font-mono text-xs text-soj-muted"
-                >
-                  {tag.name}
-                </span>
-              ))}
+            <span className="min-w-7 font-mono text-[13px] font-normal text-soj-faint">#{problem.id}</span>
+            <span className="truncate" title={problem.title}>
+              {problem.title}
             </span>
-          ) : null}
+          </LocalizedLink>
         </div>
       </TableCell>
+      {tagHref && (
+        <TableCell>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {problem.tags.map((tag) => (
+              <LocalizedLink
+                key={tag.id}
+                href={tagHref(tag.id)}
+                scroll={false}
+                prefetch={false}
+                className="relative max-w-full truncate rounded-soj-sm bg-soj-surface px-2.5 py-1 text-[13px] leading-4 text-soj-muted hover:bg-soj-accent/10 hover:text-soj-accent"
+              >
+                {tag.name}
+              </LocalizedLink>
+            ))}
+          </div>
+        </TableCell>
+      )}
       <TableCell>
         <DifficultyLabel difficulty={problem.difficulty} t={t} />
       </TableCell>
-      <TableCell className="text-right">
-        <AcceptanceMeter value={acceptance} locale={locale} />
+      <TableCell className="pr-5">
+        <div className="flex items-center justify-end gap-1.5">
+          <AcceptanceMeter value={getAcceptanceRate(problem)} locale={locale} />
+          <Button
+            type="button"
+            variant="ghost"
+            iconOnly
+            size="sm"
+            className="relative text-soj-faint opacity-70 group-hover:text-soj-accent group-hover:opacity-100 focus-visible:opacity-100"
+            aria-label={t("problems.preview", { title: problem.title })}
+            title={t("problems.preview", { title: problem.title }) + " · Space"}
+            aria-haspopup="dialog"
+            onClick={(event) => onPreview(event.currentTarget)}
+          >
+            <Maximize size={15} />
+          </Button>
+        </div>
       </TableCell>
     </TableRow>
   );

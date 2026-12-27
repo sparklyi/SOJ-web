@@ -1,0 +1,248 @@
+.symbol {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  color: var(--color-soj-accent);
+  border: 1px solid color-mix(in srgb, currentColor 15%, transparent);
+  background: color-mix(in srgb, currentColor 8%, var(--color-soj-bg-raised));
+  border-radius: 13px;
+}
+.switcher {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 11px;
+  background: var(--color-soj-surface-2);
+}
+.switcher button {
+  border-radius: 8px;
+}
+.switcher button[aria-pressed="true"] {
+  color: var(--color-soj-accent);
+  background: var(--color-soj-bg-raised);
+  box-shadow: var(--soj-shadow-panel);
+}
+.layout {
+  --list-height: clamp(430px, calc(100dvh - var(--soj-nav-height) - 190px), 940px);
+  display: grid;
+  align-items: start;
+  gap: clamp(12px, 1.3vw, 24px);
+  grid-template-columns: minmax(0, 1fr);
+}
+.layout[data-split="true"] {
+  grid-template-columns: minmax(0, 1fr) clamp(335px, 32%, 472px);
+}
+.list {
+  overflow: hidden;
+  container-type: inline-size;
+}
+.list .scroll {
+  max-height: calc(var(--list-height) - 58px);
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.scroll table {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+.scroll th {
+  background: color-mix(in srgb, var(--color-soj-surface) 56%, var(--color-soj-bg-raised));
+  border-bottom: 1px solid var(--color-soj-line);
+  height: 43px;
+}
+.scroll tr:not(:last-child) td {
+  border-bottom: 1px solid color-mix(in srgb, var(--color-soj-line) 68%, transparent);
+}
+.scroll tr[data-current="true"] {
+  background: color-mix(in srgb, var(--color-soj-accent) 7%, var(--color-soj-bg-raised));
+}
+.scroll tr[data-current="true"] td:first-child {
+  box-shadow: inset 3px 0 var(--color-soj-accent);
+}
+.scroll tr[data-current="true"] td:first-child a {
+  color: var(--color-soj-accent);
+}
+.scroll :is(th, td) {
+  padding-block: 9px;
+  padding-inline: 11px;
+}
+.scroll :is(th, td):first-child {
+  padding-left: 20px;
+}
+.scroll :is(th, td):last-child {
+  padding-right: 17px;
+}
+.scroll tr {
+  position: relative;
+}
+.scroll td a,
+.scroll td button:not(.target) {
+  position: relative;
+  z-index: 1;
+}
+.target {
+  display: inline-grid;
+  place-items: center;
+  color: var(--color-soj-faint);
+  width: 20px;
+  height: 28px;
+  cursor: pointer;
+}
+.target::before {
+  position: absolute;
+  content: "";
+  inset: 0;
+}
+.target:is(:hover, [aria-pressed="true"]) {
+  color: var(--color-soj-accent);
+}
+.pane {
+  display: flex;
+  flex-direction: column;
+  height: var(--list-height);
+  min-width: 0;
+  min-height: 0;
+  position: sticky;
+  top: calc(var(--soj-nav-height) + 12px);
+  isolation: isolate;
+  overflow: hidden;
+}
+.pane::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 130px;
+  background: radial-gradient(
+    ellipse at 90% 5%,
+    color-mix(in srgb, var(--color-soj-solar) 9%, transparent),
+    transparent 72%
+  );
+  z-index: -1;
+}
+.controls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 14px 17px 0 22px;
+}
+.page {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.page > header {
+  position: relative;
+  isolation: isolate;
+  padding: 8px 22px 16px;
+  border-bottom: 1px solid var(--color-soj-line);
+}
+.page > header h2:first-child {
+  font-size: 23px;
+  font-weight: 680;
+  line-height: 1.27;
+  overflow-wrap: anywhere;
+  letter-spacing: -0.03em;
+}
+.page > footer {
+  padding: 14px 20px;
+  border-top: 1px solid var(--color-soj-line);
+  display: flex;
+  gap: 10px;
+}
+.page article {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  font-size: 14px;
+}
+.page article > section {
+  padding: 18px 22px;
+}
+.page article :is(h1, h2, h3) {
+  font-size: 15px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .page {
+    animation: reveal 0.24s ease-out both;
+  }
+  @keyframes reveal {
+    from {
+      opacity: 0.25;
+      transform: translateY(5px);
+    }
+  }
+}
+@container (max-width:790px) {
+  .scroll :is(th, td) {
+    padding-inline: 6px;
+  }
+  .scroll :is(th, td):first-child {
+    padding-left: 12px;
+  }
+  .scroll :is(th, td):last-child {
+    padding-right: 10px;
+  }
+  .scroll [data-meter] > :first-child {
+    width: 34px;
+  }
+}
+@container (max-width:670px) {
+  .scroll [data-meter] > :first-child {
+    display: none;
+  }
+}
+.page > header::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 47%;
+  z-index: -1;
+  color: var(--color-soj-accent);
+  background: repeating-radial-gradient(
+    ellipse at 92% 110%,
+    transparent 0 4px,
+    currentColor 4.5px 5px,
+    transparent 5.5px 7px
+  );
+  opacity: 0.22;
+  mask-image: linear-gradient(125deg, transparent 25%, black);
+}
+.page article [role="tablist"] {
+  padding: 3px;
+}
+.scroll [data-meter] > :first-child {
+  height: 9px;
+  mask-image: repeating-linear-gradient(90deg, black 0 3px, transparent 3px 5px);
+  border-radius: 0;
+}
+.scroll [data-meter] > :first-child span {
+  background: var(--color-soj-text);
+  border-radius: 0;
+}
+.scroll tr[data-current="true"] [data-meter] > :first-child span {
+  background: var(--color-soj-accent);
+}
+.scroll tr[data-current="true"] .target {
+  color: var(--color-soj-accent);
+}
+.layout[data-split="false"] .scroll td:first-child a {
+  position: static;
+}
+.layout[data-split="false"] .scroll td:first-child a::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.scroll th:last-child:has(> span[data-rate]) {
+  padding-right: 54px;
+}
+@container (max-width:750px) {
+  .scroll td:has([data-meter]) {
+    min-width: 100px;
+  }
+  .scroll th:last-child:has(> span[data-rate]) {
+    padding-right: 44px;
+  }
+}

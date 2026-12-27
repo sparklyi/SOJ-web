@@ -1,8 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import CodeMirror from "@uiw/react-codemirror";
-import { RotateCcw } from "lucide-react";
+import { CodeXml, RotateCcw } from "@/components/icons";
+import { toast } from "sonner";
+import { WorkspaceToggle } from "./workspace-frame";
+import { CopyButton, useCopy } from "@/components/ui/copy-button";
+import { Button } from "@/components/ui/button";
 import { cpp } from "@codemirror/lang-cpp";
 import { go } from "@codemirror/lang-go";
 import { java } from "@codemirror/lang-java";
@@ -10,9 +14,11 @@ import { javascript } from "@codemirror/lang-javascript";
 import { python } from "@codemirror/lang-python";
 import { rust } from "@codemirror/lang-rust";
 import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
+import { EditorView } from "@codemirror/view";
 import { tags } from "@lezer/highlight";
 import type { JudgeLanguage } from "@/lib/api/types";
 import { useI18n } from "@/components/providers/i18n-provider";
+import { usePageCommand } from "@/components/providers/page-commands";
 import type { Translator } from "@/lib/i18n/translate";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
@@ -102,7 +108,7 @@ const sojHighlight = HighlightStyle.define([
   { tag: [tags.string, tags.regexp], color: "var(--soj-code-string)" },
   { tag: [tags.comment, tags.meta], color: "var(--soj-code-comment)", fontStyle: "italic" },
   { tag: [tags.number, tags.bool], color: "var(--soj-code-number)" },
-  { tag: [tags.definition(tags.variableName), tags.function(tags.variableName), tags.definition(tags.propertyName)], color: "var(--soj-text)" },
+  { tag: [tags.definition(tags.variableName), tags.function(tags.variableName), tags.definition(tags.propertyName)], color: "var(--soj-code-function)" },
 ]);
 
 function languageExtension(slug: string | undefined) {
@@ -134,6 +140,7 @@ type CodeWorkspaceProps = {
   onChange: (value: WorkspaceValue) => void;
   /** 面板底部的动作行（运行 / 提交按钮），由调用方组装。 */
   actions?: React.ReactNode;
+  bottomPanel?: React.ReactNode;
   /**
    * 编辑器高度。默认 384px 是提交页的比例；练习场只有一个动作、
    * 下方也没有题面要抢位置，所以给得更大。
@@ -163,18 +170,21 @@ export function StdinField({
   onChange,
   className,
   showHint = true,
+  showLabel = true,
 }: {
   value: string;
   onChange: (value: string) => void;
   className?: string;
   /** 窄列里放不下那行说明时关掉。 */
   showHint?: boolean;
+  showLabel?: boolean;
 }) {
   const { t } = useI18n();
   return (
     <Textarea
       id="problem-run-stdin"
-      label={t("problems.stdinLabel")}
+      label={showLabel ? t("problems.stdinLabel") : undefined}
+      aria-label={showLabel ? undefined : t("problems.stdinLabel")}
       helperText={showHint ? t("problems.stdinHint") : undefined}
       className={cn("font-mono text-[13px]", className)}
       spellCheck={false}
@@ -222,11 +232,19 @@ export function CodeWorkspace({
   value,
   onChange,
   actions,
+  bottomPanel,
   editorHeight = "384px",
   fill = false,
   showStdin = true,
 }: CodeWorkspaceProps) {
   const { t } = useI18n();
+  const copy = useCopy();
+  usePageCommand("problems.copyCode", value.sourceCode ? () => void copy(value.sourceCode) : null);
+  const resetNotice = useRef<string | number | undefined>(undefined);
+  // The playground edits stdin in a sibling pane. Undo must only replace
+  // source code in the latest controlled value, including those sibling edits.
+  const currentValue = useRef(value);
+  useLayoutEffect(() => { currentValue.current = value; }, [value]);
   const initial = initialLanguageId ?? languages[0]?.id;
   const [selectedLanguageId, setSelectedLanguageId] = useState(initial ? String(initial) : "");
   const effectiveSelectedLanguageId = selectedLanguageId || (languages[0] ? String(languages[0].id) : "");
@@ -272,20 +290,32 @@ export function CodeWorkspace({
 
   const extensions = useMemo(() => {
     const lang = languageExtension(selectedLanguage?.slug);
-    return lang ? [lang, syntaxHighlighting(sojHighlight)] : [syntaxHighlighting(sojHighlight)];
-  }, [selectedLanguage?.slug]);
+    return [
+      ...(lang ? [lang] : []),
+      syntaxHighlighting(sojHighlight),
+      EditorView.contentAttributes.of({ "aria-label": t("problems.sourceCode"), tabindex: "0" }),
+    ];
+  }, [selectedLanguage?.slug, t]);
+
+  useEffect(() => () => {
+    if (resetNotice.current !== undefined) toast.dismiss(resetNotice.current);
+  }, []);
 
   function update(patch: Partial<WorkspaceValue>) {
+    if (resetNotice.current !== undefined && ("sourceCode" in patch || "languageId" in patch)) {
+      toast.dismiss(resetNotice.current);
+      resetNotice.current = undefined;
+    }
     const next = { ...value, ...patch };
     latestInputRef.current = next;
     onChange(next);
   }
 
   return (
-    <section className={cn("soj-panel overflow-hidden", fill && "flex h-full min-h-0 flex-col")}>
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-soj-line px-4 py-2">
-        <h2 className="font-mono text-xs uppercase tracking-[0.14em] text-soj-muted">
-          {t("problems.codeWorkspace")}
+    <section className={cn("soj-panel soj-code-panel overflow-hidden", fill && "flex h-full min-h-0 flex-col")}>
+      <div className="soj-editor-tools flex flex-wrap items-center justify-between gap-2 border-b border-soj-line px-4 py-2.5">
+        <h2 className="flex items-center gap-2 text-[15px] font-semibold">
+          <CodeXml aria-hidden size={18} className="text-soj-accent" /><span>{t("problems.codeWorkspace")}</span>
         </h2>
         <div className="flex items-center gap-1.5">
           <Select
@@ -296,7 +326,7 @@ export function CodeWorkspace({
             }}
             disabled={languages.length === 0}
           >
-            <SelectTrigger className="h-8 w-auto min-w-36 gap-1.5 px-2.5 text-xs" aria-label={t("problems.language")}>
+            <SelectTrigger className="h-8 w-auto min-w-28 gap-3 bg-soj-surface px-2.5 text-[13px]" aria-label={t("problems.language")}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -313,24 +343,39 @@ export function CodeWorkspace({
               )}
             </SelectContent>
           </Select>
-          {/* 重置为当前语言的默认代码。
-              换语言不清空用户代码是刻意的行为，但这意味着「我用 C 改了代码，
-              切到 Go 还是那份 C 代码」。这个按钮给出一条明确的回头路：
-              把编辑器换回当前语言的起始模板。已经在默认态时禁用，避免无意义点击。 */}
-          <button
+          <CopyButton label={t("problems.copyCode")} value={value.sourceCode} />
+          <Button
             type="button"
-            onClick={() => update({ sourceCode: starter })}
+            variant="ghost"
+            size="sm"
+            iconOnly
+            onClick={() => {
+              const previous = value.sourceCode;
+              update({ sourceCode: starter });
+              resetNotice.current = toast.success(t("problems.codeReset"), {
+                duration: 8000,
+                action: {
+                  label: t("problems.undo"),
+                  onClick: () => {
+                    const current = currentValue.current;
+                    if (current.sourceCode !== starter || current.languageId !== value.languageId) return;
+                    const restored = { ...current, sourceCode: previous };
+                    latestInputRef.current = restored;
+                    onChange(restored);
+                  },
+                },
+              });
+            }}
             disabled={!selectedLanguage || starter === "" || value.sourceCode === starter}
             aria-label={t("problems.resetCode")}
             title={t("problems.resetCode")}
-            className="grid h-8 w-8 place-items-center rounded-soj-md border border-soj-line bg-soj-bg-raised/60 text-soj-muted transition hover:border-soj-line-strong hover:text-soj-text disabled:cursor-not-allowed disabled:opacity-40"
           >
-            <RotateCcw aria-hidden className="h-3.5 w-3.5" />
-          </button>
+            <RotateCcw size={15} />
+          </Button>
+          <WorkspaceToggle />
         </div>
       </div>
-      {/* 凹陷井延续 textarea 时代的做法：编辑区是侧栏里最暗、最聚焦的一块。 */}
-      <div className={cn("bg-soj-bg", fill && "min-h-0 flex-1", languages.length === 0 && "opacity-60")}>
+      <div className={cn("bg-soj-bg-raised", fill && "min-h-0 flex-1", languages.length === 0 && "opacity-60")}>
         <CodeMirror
           className={cn("soj-code-editor", fill && "soj-code-editor-fill")}
           // 模板由种入 effect 写进受控状态后随 props 回流，渲染层只信 value——
@@ -345,16 +390,16 @@ export function CodeWorkspace({
           onChange={(next) => {
             update({ sourceCode: next });
           }}
-          aria-label={t("problems.sourceCode")}
         />
       </div>
       {showStdin ? (
         <div className="border-t border-soj-line px-4 py-3">
-          <StdinField value={value.stdin} onChange={(stdin) => update({ stdin })} className="min-h-20" />
+          <StdinField value={value.stdin} onChange={(stdin) => update({ stdin })} className="h-20 max-h-[20dvh] min-h-16 bg-soj-surface/60" showHint={!fill} />
         </div>
       ) : null}
+      {bottomPanel}
       {actions ? (
-        <div className="flex items-center gap-2.5 border-t border-soj-line px-4 py-3">{actions}</div>
+        <div className="flex shrink-0 flex-wrap items-center justify-end gap-3 border-t border-soj-line bg-soj-surface/45 px-4 py-3">{actions}</div>
       ) : null}
     </section>
   );

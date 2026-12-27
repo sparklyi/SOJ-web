@@ -383,6 +383,7 @@ export function createMockAdapter(options: MockAdapterOptions = {}): ApiClient {
         const actor = requireMockUser(currentUser);
         const items = sortSubmissionsByNewest([...createdSubmissions, ...mockSubmissions]
           .filter((item) => canInspectSubmission(actor, item.id))
+          .filter((item) => !actor.permissions.includes("judge.inspect") || filter.userId === undefined || submissionOwners.get(item.id) === filter.userId)
           .filter((item) => filter.contestId === undefined || item.contestId === filter.contestId));
         return paginate(items, filter.page, filter.pageSize ?? 100);
       },

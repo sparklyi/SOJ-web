@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { SessionGate } from "@/components/auth/session-gate";
-import { TopNav } from "@/components/layout/top-nav";
+import { PageShell } from "@/components/layout/page-shell";
 import { ContestScoreboardClient } from "@/features/contests/scoreboard/contest-scoreboard-client";
 
 /**
@@ -9,8 +9,14 @@ import { ContestScoreboardClient } from "@/features/contests/scoreboard/contest-
  * 比赛内容已全部要求登录：`SessionGate` 在会话落定前不渲染内容
  * （匿名 → 登录墙），取数由客户端带 token 完成，见 `ContestScoreboardClient`。
  */
-export default async function ContestScoreboardRoute({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
+export default async function ContestScoreboardRoute({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ player?: string | string[] }>;
+}) {
+  const [{ id }, { player }] = await Promise.all([params, searchParams]);
   const contestId = Number(id);
 
   if (!Number.isInteger(contestId)) {
@@ -18,13 +24,10 @@ export default async function ContestScoreboardRoute({ params }: { params: Promi
   }
 
   return (
-    <div className="min-h-dvh text-soj-text">
-      <TopNav />
-      <main className="mx-auto max-w-[1440px] px-4 py-8 sm:px-6 lg:px-8" id="main-content">
-        <SessionGate>
-          <ContestScoreboardClient contestId={contestId} />
-        </SessionGate>
-      </main>
-    </div>
+    <PageShell>
+      <SessionGate>
+        <ContestScoreboardClient contestId={contestId} initialId={typeof player === "string" ? player : undefined} />
+      </SessionGate>
+    </PageShell>
   );
 }

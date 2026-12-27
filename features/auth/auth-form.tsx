@@ -1,35 +1,25 @@
 "use client";
 
 import { useState } from "react";
-import type { ReactNode } from "react";
+import { Eye, EyeOff } from "@/components/icons";
+import { toast } from "sonner";
+import { IconButton } from "@/components/ui/icon-button";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ApiError } from "@/lib/api/errors";
 import { createApiClient } from "@/lib/api/client";
 import { saveSession } from "@/lib/auth/session";
+import { browserStorage } from "@/lib/browser-storage";
 import { useI18n } from "@/components/providers/i18n-provider";
 import type { Translator } from "@/lib/i18n/translate";
 
+export type AuthMode = "login" | "register";
+
 type AuthFormProps = {
-  mode: "login" | "register";
-  /**
-   * 表单外壳。
-   *
-   * `panel` —— 独立页面用：自带面板边框与内边距。
-   * `bare` —— 弹窗里用：弹窗本身已经是一块面板，外面再套一层边框就成了盒中盒。
-   *
-   * 曾经 `panel` 还会在字段上方加一块标题区（「登录 / 使用 SOJ 账户继续」）。
-   * 独立页面上的 `PageHeader` 已经把这两行字原样说过一遍，卡片里再说一次
-   * 就是同一句话说两遍，所以那块标题区整个撤掉了。
-   */
-  chrome?: "panel" | "bare";
-  /**
-   * 表单页脚。登录与注册的互相切换放在这里 —— 它说的是「我点错了，换一个表单」，
-   * 属于表单本身，不该寄生在旁边另一张卡片里。
-   */
-  footer?: ReactNode;
+  mode: AuthMode;
   resumeUserId?: number;
+  onSuccess?: () => void;
 };
 
 type FieldErrors = {
@@ -38,12 +28,13 @@ type FieldErrors = {
   password?: string;
 };
 
-export function AuthForm({ mode, chrome = "panel", footer, resumeUserId }: AuthFormProps) {
+export function AuthForm({ mode, onSuccess, resumeUserId }: AuthFormProps) {
   const router = useRouter();
   const { localize, t } = useI18n();
   const [errors, setErrors] = useState<FieldErrors>({});
   const [apiError, setApiError] = useState<string>();
   const [submitting, setSubmitting] = useState(false);
+  const [revealed, setRevealed] = useState(false);
   const isRegister = mode === "register";
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
@@ -56,7 +47,18 @@ export function AuthForm({ mode, chrome = "panel", footer, resumeUserId }: AuthF
 
     setErrors(nextErrors);
     setApiError(undefined);
-    if (Object.keys(nextErrors).length > 0) return;
+    const invalid = Object.keys(nextErrors)[0];
+    if (invalid) {
+      const field = event.currentTarget.elements.namedItem(invalid);
+      if (field instanceof HTMLInputElement) field.focus();
+      return;
+    }
+
+    const storage = browserStorage();
+    if (!storage) {
+      setApiError(t("auth.error.storage"));
+      return;
+    }
 
     setSubmitting(true);
     try {
@@ -69,8 +71,16 @@ export function AuthForm({ mode, chrome = "panel", footer, resumeUserId }: AuthF
         setApiError(t("auth.expired.wrongAccount"));
         return;
       }
-      saveSession(window.localStorage, session);
-      if (resumeUserId === undefined) router.push(localize("/me"));
+      try {
+        saveSession(storage, session);
+      } catch {
+        setApiError(t(isRegister ? "auth.error.registeredWithoutSession" : "auth.error.storage"));
+        return;
+      }
+      toast.success(t(isRegister ? "auth.form.registered" : "auth.form.signedIn"));
+      if (resumeUserId !== undefined) return;
+      if (onSuccess) onSuccess();
+      else router.push(localize("/me"));
     } catch (error) {
       setApiError(errorMessage(error, t("auth.error.authenticationFailed")));
     } finally {
@@ -78,39 +88,38 @@ export function AuthForm({ mode, chrome = "panel", footer, resumeUserId }: AuthF
     }
   }
 
-  const bare = chrome === "bare";
-
   return (
-    <form
-      className={
-        bare
-          ? "grid grid-cols-[minmax(0,1fr)] gap-4"
-          : "soj-account-panel grid grid-cols-[minmax(0,1fr)] gap-4 p-5"
-      }
-      onSubmit={submit}
-    >
-      <Input id={mode + "-email"} name="email" label={t("auth.form.email")} type="email" maxLength={254} autoComplete="email" error={errors.email} />
-      {isRegister ? <Input id="register-username" name="username" maxLength={64} label={t("auth.form.username")} autoComplete="username" error={errors.username} /> : null}
-      <Input
-        id={mode + "-password"}
-        name="password"
-        label={t("auth.form.password")}
-        type="password"
-        autoComplete={isRegister ? "new-password" : "current-password"}
-        error={errors.password}
-      />
+    <form className="grid grid-cols-[minmax(0,1fr)] gap-4" onSubmit={submit}>
+      <Input id={mode + "-email"} name="email" label={t("auth.form.email")} type="email" autoComplete="email" error={errors.email} />
+      {isRegister ? <Input id="register-username" name="username" label={t("auth.form.username")} autoComplete="username" error={errors.username} /> : null}
+      <div className="relative">
+        <Input
+          id={mode + "-password"}
+          name="password"
+          label={t("auth.form.password")}
+          className="pr-12"
+          type={revealed ? "text" : "password"}
+          placeholder={isRegister ? t("auth.form.passwordHint") : undefined}
+          autoComplete={isRegister ? "new-password" : "current-password"}
+          error={errors.password}
+        />
+        <IconButton
+          type="button"
+          className="absolute top-8 right-1 border-transparent bg-transparent hover:border-transparent hover:bg-soj-surface"
+          label={t(revealed ? "auth.form.hide" : "auth.form.reveal")}
+          onClick={() => setRevealed(!revealed)}
+        >
+          {revealed ? <EyeOff aria-hidden size={17} /> : <Eye aria-hidden size={17} />}
+        </IconButton>
+      </div>
       {apiError ? (
         <p className="rounded-soj-md border border-soj-danger/35 bg-soj-danger/10 px-3 py-2 text-sm text-soj-danger" role="alert">
           {apiError}
         </p>
       ) : null}
-      {/* 提交用**扁平银**（solid）而不是默认的镀铬 `primary`：
-          这份表单出现在两种场合——独立鉴权页与首页弹窗——两种都是
-          「一整屏只有一个主操作」的场景，那里立体修饰只会读成旧式拟物。 */}
-      <Button type="submit" variant="solid" loading={submitting}>
+      <Button type="submit" size="lg" className="mt-2" loading={submitting}>
         {isRegister ? t("auth.form.createAccount") : t("auth.form.login")}
       </Button>
-      {footer ? <div className="grid gap-1 border-t border-soj-line/60 pt-4 text-center text-sm text-soj-muted">{footer}</div> : null}
     </form>
   );
 }

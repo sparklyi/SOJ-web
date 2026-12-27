@@ -1,7 +1,7 @@
 "use client";
 
 import * as SelectPrimitive from "@radix-ui/react-select";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown } from "@/components/icons";
 import { cn } from "@/lib/ui/cn";
 
 export const Select = SelectPrimitive.Root;
@@ -39,26 +39,23 @@ export function SelectTrigger({ className, children, asChild, ...props }: Select
   );
 }
 
-export function SelectContent({ className, ...props }: SelectPrimitive.SelectContentProps) {
+export function SelectContent({ className, children, ...props }: SelectPrimitive.SelectContentProps) {
   return (
     <SelectPrimitive.Portal>
-      {/* position="popper" 必须显式给：默认的 item-aligned 模式在 sticky 页头里
-          会把面板定位到视口外（量到过 y≈1186），弹出的菜单等于不存在。 */}
-      {/* 入场动画不是装饰：popper 新建合成层时 Chromium 可能闪一帧白底，
-          首帧从透明淡入即可把闪帧完全遮蔽。 */}
-      {/* p-1 也不是装饰，少了它高亮项就是一条贴死边框的直角横杠：
-          面板 `overflow-hidden` 会把项的圆角齐头切掉，只剩一条横贯面板的
-          实心方块，在圆角面板里看着像卡住了。留 4px 内边距，项自身再带
-          `rounded-soj-sm`，高亮块才是浮在面板里的一块，而不是面板本身。 */}
       <SelectPrimitive.Content
         position="popper"
         sideOffset={6}
+        collisionPadding={12}
         className={cn(
-          "soj-pop-in z-50 max-h-72 min-w-[var(--radix-select-trigger-width)] overflow-hidden rounded-soj-md border border-soj-line bg-soj-bg-raised p-1 text-soj-text shadow-2xl shadow-black/35",
+          "soj-floating soj-pop-in z-50 min-w-[var(--radix-select-trigger-width)] max-w-[var(--radix-select-content-available-width)] overflow-hidden rounded-soj-md border border-soj-line text-soj-text",
           className,
         )}
         {...props}
-      />
+      >
+        <SelectPrimitive.Viewport className="max-h-[min(22rem,var(--radix-select-content-available-height))] overflow-y-auto p-1">
+          {children}
+        </SelectPrimitive.Viewport>
+      </SelectPrimitive.Content>
     </SelectPrimitive.Portal>
   );
 }

@@ -22,6 +22,19 @@ export function parseProblemFilter(params: Record<string, string | string[] | un
   return normalizeProblemFilter({ query: first(params.q ?? params.query), tagId: Number(first(params.tag_id)), difficulty: first(params.difficulty) as ProblemDifficulty, page: Number(first(params.page)), pageSize: Number(first(params.page_size)) });
 }
 
+// Preserve the list context on detail links without accepting a redirect URL.
+export function problemHref(filter: ProblemFilter, id?: number) {
+  const values = normalizeProblemFilter(filter);
+  const query = new URLSearchParams();
+  if (values.query) query.set("q", values.query);
+  if (values.difficulty) query.set("difficulty", values.difficulty);
+  if (values.tagId) query.set("tag_id", String(values.tagId));
+  if (values.page > 1) query.set("page", String(values.page));
+  if (values.pageSize !== 20) query.set("page_size", String(values.pageSize));
+  const path = id === undefined ? "/problems" : `/problems/${id}`;
+  return query.size ? `${path}?${query}` : path;
+}
+
 export function getAcceptanceRate(problem: Pick<ProblemSummary, "acceptedCount" | "submissionCount">) {
   if (problem.submissionCount <= 0) return 0;
   return Math.round((problem.acceptedCount / problem.submissionCount) * 1000) / 10;

@@ -95,7 +95,7 @@ describe("single-contest controls", () => {
     get.mockResolvedValueOnce(contest).mockResolvedValueOnce({ ...contest, title: "Renamed round" });
     renderAs(<ContestDetailClient contestId={23} />);
     fireEvent.click(await screen.findByRole("button", { name: "Edit contest" }));
-    const dialog = within(screen.getByRole("dialog"));
+    const dialog = within(await screen.findByRole("dialog"));
     fireEvent.change(dialog.getByLabelText("Title"), { target: { value: "Renamed round" } });
     fireEvent.click(dialog.getByRole("button", { name: "Save" }));
     expect(await screen.findByRole("heading", { name: "Renamed round" })).toBeVisible();
@@ -110,7 +110,7 @@ describe("single-contest controls", () => {
     get.mockResolvedValue(contest);
     renderAs(<ContestDetailClient contestId={23} />);
     fireEvent.click(await screen.findByRole("button", { name: "Edit contest" }));
-    const dialog = within(screen.getByRole("dialog"));
+    const dialog = within(await screen.findByRole("dialog"));
     expect(dialog.getByLabelText("Starts at")).toBeDisabled();
     expect(dialog.getByLabelText("Freeze at")).toBeDisabled();
     expect(dialog.getByRole("button", { name: "Add problem" })).toBeDisabled();
