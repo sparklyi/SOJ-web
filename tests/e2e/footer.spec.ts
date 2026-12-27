@@ -30,11 +30,11 @@ test("every page family carries the site footer", async ({ page }) => {
     await expect(links).toHaveCount(2);
     await expect(links.first()).toHaveAttribute(
       "href",
-      "https://github.com/sparklyi/SOJ-web",
+      "https://github.com/sparklyi/SOJ",
     );
     await expect(links.nth(1)).toHaveAttribute(
       "href",
-      "https://github.com/sparklyi/SOJ-web/issues",
+      "https://github.com/sparklyi/SOJ/issues",
     );
   }
 });

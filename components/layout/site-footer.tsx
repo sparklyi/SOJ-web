@@ -1,7 +1,7 @@
 import { ArrowUpRight, CodeXml, MessageSquareText } from "@/components/icons";
 import { getServerTranslator } from "@/lib/i18n/server";
 
-const repository = "https://github.com/sparklyi/SOJ-web";
+const repository = "https://github.com/sparklyi/SOJ";
 
 export async function SiteFooter() {
   const t = await getServerTranslator();
