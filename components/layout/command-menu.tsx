@@ -203,16 +203,14 @@ function SearchCommands({ pages, close }: { pages: Destination[]; close: () => v
       filter={(value, text, keywords) => (value.startsWith("problem:") ? 1 : defaultFilter(value, text.trim(), keywords))}
     >
       <div className={styles.inputRow}>
-        {result ? <Search size={20} /> : <LoaderCircle size={20} className="animate-spin" />}
+        {result ? <Search size={20} /> : (
+          <Command.Loading label={t("common.loading")}>
+            <LoaderCircle size={20} className="animate-spin" />
+          </Command.Loading>
+        )}
         <Command.Input value={search} onValueChange={setSearch} placeholder={t("command.placeholder")} />
       </div>
       <Command.List label={t("command.suggestions")} className={styles.list}>
-        {!result && <Command.Loading className={styles.hint}>{t("common.loading")}…</Command.Loading>}
-        {result?.failed && (
-          <p className={styles.hint} role="status">
-            {t("command.problemError")}
-          </p>
-        )}
         {result && !result.failed && (
           <Command.Empty className={styles.hint}>{t("command.noResults", { query })}</Command.Empty>
         )}
@@ -286,6 +284,11 @@ function SearchCommands({ pages, close }: { pages: Destination[]; close: () => v
             </Command.Item>
           ))}
         </Command.Group>
+        {result?.failed && (
+          <p className={styles.hint} role="status">
+            {t("command.problemError")}
+          </p>
+        )}
       </Command.List>
       <div className={styles.hints} aria-hidden>
         <kbd>

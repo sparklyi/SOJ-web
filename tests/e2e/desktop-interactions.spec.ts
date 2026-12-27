@@ -284,6 +284,7 @@ test("tag suggestions accept a name or numeric ID and keep keyboard focus in the
 });
 
 test("a palette action switches themes without losing an active editor", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/zh-CN/problems/1");
   const editor = page.locator(".cm-content").first();
   await editor.click();
@@ -291,7 +292,13 @@ test("a palette action switches themes without losing an active editor", async (
   await page.keyboard.press("Control+k");
   const palette = page.getByRole("dialog");
   await palette.getByRole("combobox").fill("dark");
-  await palette.getByRole("option", { name: "切换到深色模式", exact: true }).click();
+  // Finishing a problem search must not move the action out from under the pointer.
+  const action = palette.getByRole("option", { name: "切换到深色模式", exact: true });
+  const box = (await action.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await expect(palette.getByRole("progressbar")).toHaveCount(0);
+  await page.mouse.up();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await expect(page).toHaveURL(/\/zh-CN\/problems\/1$/);
   await expect(editor).toContainText("local draft");
