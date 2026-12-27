@@ -57,8 +57,8 @@ export function ContestDetail({ contest, onReload }: ContestDetailProps) {
   ];
 
   return (
-    <div className="grid min-w-0 grid-cols-1 gap-7">
-      <header aria-label={t("contests.detail.command")} className="grid gap-4">
+    <div className="grid min-w-0 grid-cols-1 gap-5 lg:gap-7">
+      <header aria-label={t("contests.detail.command")} className="grid grid-cols-1 gap-4">
         <LocalizedLink
           href="/contests"
           className="inline-flex w-fit items-center gap-2 text-sm text-soj-muted hover:text-soj-accent"
@@ -68,14 +68,14 @@ export function ContestDetail({ contest, onReload }: ContestDetailProps) {
         </LocalizedLink>
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex min-w-0 flex-wrap items-center gap-4">
-            <h1 className="min-w-0 break-words text-[32px] font-semibold leading-tight tracking-tight">{title}</h1>
+            <h1 className="min-w-0 wrap-anywhere text-[32px] font-semibold leading-tight tracking-tight">{title}</h1>
             <ContestState status={status} t={t} />
             <span className="text-sm text-soj-muted">
               {t(contest.visibility === "private" ? "authoring.visibility.private" : "contests.state.public")} ·{" "}
               {t("contests.type.acmPenalty")}
             </span>
           </div>
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-3">
             <ContestManageEntries contestId={id} contest={contest} onReload={onReload} />
             <LocalizedLink href={`/contests/${id}/scoreboard`} className={buttonVariants({ variant: "outline" })}>
               <ChartNoAxesColumn size={17} aria-hidden />
@@ -88,11 +88,11 @@ export function ContestDetail({ contest, onReload }: ContestDetailProps) {
           </div>
         </div>
       </header>
-      <div className="grid grid-cols-[minmax(0,1fr)_minmax(320px,30%)] items-start gap-6">
-        <div className="grid gap-6">
-          <Panel className="p-6" aria-labelledby="schedule-heading">
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(320px,30%)] lg:gap-6">
+        <div className="grid min-w-0 grid-cols-1 gap-4 lg:gap-6">
+          <Panel className="p-4 sm:p-6" aria-labelledby="schedule-heading">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center gap-3">
                 <CalendarDays size={20} className="text-soj-accent" aria-hidden />
                 <h2 id="schedule-heading" className="text-lg font-semibold">
                   {t("contests.detail.schedule")}
@@ -104,15 +104,15 @@ export function ContestDetail({ contest, onReload }: ContestDetailProps) {
               {isLive && <ContestClock label={t("contests.endsIn")} until={endsAt} />}
             </div>
             <ScheduleTrack contest={contest} />
-            <dl className="grid auto-cols-fr grid-flow-col gap-2">
+            <dl className="grid gap-3 sm:auto-cols-fr sm:grid-flow-col">
               {schedule.map(({ label, date, icon: Icon }) => (
-                <div key={label} className="group">
+                <div key={label} className="group max-sm:flex max-sm:flex-wrap max-sm:items-center max-sm:justify-between max-sm:gap-x-2">
                   <dt className="flex items-center gap-3 text-[13px] font-medium text-soj-muted">
                     <Icon size={15} aria-hidden className="text-soj-accent" />
                     {label}
-                    <span className="mr-2 h-px flex-1 bg-soj-line group-last:hidden" />
+                    <span className="mr-2 h-px flex-1 bg-soj-line group-last:hidden max-sm:hidden" />
                   </dt>
-                  <dd className="mt-2 text-[15px] font-medium">
+                  <dd className="text-sm font-medium sm:mt-2 sm:text-[15px]">
                     <time dateTime={date}>{contestDate(date, locale)}</time>
                   </dd>
                 </div>
@@ -121,7 +121,7 @@ export function ContestDetail({ contest, onReload }: ContestDetailProps) {
           </Panel>
           <ContestProblemTable contest={contest} t={t} />
         </div>
-        <aside className="grid gap-5">
+        <aside className="grid min-w-0 grid-cols-1 gap-4 max-lg:order-first">
           <ContestRegistration contest={contest} onPrivateCancel={onReload} />
           <details className="soj-panel px-5 py-4">
             <summary className="cursor-pointer font-medium">{t("contests.detail.rules")}</summary>

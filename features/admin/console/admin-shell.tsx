@@ -1,7 +1,8 @@
 "use client";
 
 import { type ReactNode, useState } from "react";
-import { Check, LayoutDashboard, PanelLeft, RowsCompact } from "@/components/icons";
+import { Check, ChevronDown, LayoutDashboard, PanelLeft, RowsCompact } from "@/components/icons";
+import { useCompactLayout } from "@/components/layout/use-compact-layout";
 import { LocalizedLink } from "@/components/i18n/localized-link";
 import { moduleIcons } from "@/components/layout/module-icons";
 import { PageShell } from "@/components/layout/page-shell";
@@ -19,9 +20,13 @@ export function AdminShell({ active, children }: { active: string; children: Rea
   const { can } = useAuth();
   const { t } = useI18n();
   const modules = visibleAdminModules(can);
-  const [collapsed, setCollapsed] = useState(false);
+  const narrow = useCompactLayout();
+  const [railCollapsed, setRailCollapsed] = useState(false);
+  const [open, setOpen] = useState(false);
+  const collapsed = !narrow && railCollapsed;
   const [compact, setCompact] = useState(false);
-  const toggleLabel = t(collapsed ? "admin.nav.expand" : "admin.nav.collapse");
+  const expanded = narrow ? open : !collapsed;
+  const toggleLabel = t(expanded ? "admin.nav.collapse" : "admin.nav.expand");
 
   return (
     <PageShell className="py-7">
@@ -29,23 +34,28 @@ export function AdminShell({ active, children }: { active: string; children: Rea
         children
       ) : (
         <div className={styles.workspace} data-collapsed={collapsed} data-compact={compact}>
-          <aside className={styles.rail}>
+          <aside className={styles.rail} data-open={open}>
             <div className={styles.heading}>
               <h1 data-rail-title className={collapsed ? "sr-only" : undefined}>{t("admin.title")}</h1>
               <button
                 type="button"
                 aria-label={toggleLabel}
                 title={toggleLabel}
-                aria-expanded={!collapsed}
+                aria-expanded={expanded}
                 aria-controls="admin-nav"
-                onClick={() => setCollapsed(!collapsed)}
+                onClick={() => narrow ? setOpen(!open) : setRailCollapsed(!railCollapsed)}
               >
-                <PanelLeft size={18} className={collapsed ? "rotate-180" : undefined} />
+                {narrow ? (
+                  <>{t(modules.find((item) => item.key === active)?.labelKey ?? "admin.tab.overview")}
+                    <ChevronDown size={16} className={open ? "rotate-180" : undefined} />
+                  </>
+                ) : <PanelLeft size={18} className={collapsed ? "rotate-180" : undefined} />}
               </button>
             </div>
             <nav id="admin-nav" aria-label={t("admin.title")}>
               <LocalizedLink
                 href="/admin"
+                onClick={() => setOpen(false)}
                 title={t("admin.tab.overview")}
                 aria-current={active === "overview" ? "page" : undefined}
               >
@@ -64,6 +74,7 @@ export function AdminShell({ active, children }: { active: string; children: Rea
                         <LocalizedLink
                           key={key}
                           href={path}
+                          onClick={() => setOpen(false)}
                           title={t(labelKey)}
                           aria-current={active === key ? "page" : undefined}
                         >

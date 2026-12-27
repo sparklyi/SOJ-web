@@ -73,7 +73,6 @@ function ModuleHeading({ module, count }: { module: ManageModule; count?: number
           {count !== undefined && <span>{count}</span>}
           <ArrowUpRight size={16} />
         </h2>
-        <p>{t(module.descriptionKey)}</p>
       </div>
     </LocalizedLink>
   );

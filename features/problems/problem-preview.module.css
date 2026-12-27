@@ -10,6 +10,12 @@
 }
 .drawer:focus { outline: none; }
 .drawer article { border: 0; border-radius: 0; box-shadow: none; }
+@media (max-width: 639px) {
+  .drawer { inset: 12px 8px; width: auto; }
+  .drawer > header { padding-left: 16px; padding-right: 48px; }
+  .drawer > footer { flex-wrap: wrap; gap: 4px; padding: 12px; }
+  .drawer > footer a { padding-inline: 10px; }
+}
 @media (prefers-reduced-motion: no-preference) {
   .drawer[data-state="open"] { animation: open .28s cubic-bezier(.22,.8,.24,1); }
   @keyframes open {

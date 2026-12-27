@@ -30,8 +30,8 @@ export function AccountSurface({ page, children }: AccountSurfaceProps) {
     <PageShell icon={isSettings ? Settings2 : UserRound} title={t(`auth.${page}.title`)}>
       <SessionGate heading="h2">
         {user && (
-          <div className="grid grid-cols-[minmax(280px,28%)_minmax(0,1fr)] items-start gap-6">
-            <Panel className="px-6 py-7" aria-label={t("auth.settings.profile")}>
+          <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(280px,28%)_minmax(0,1fr)] lg:gap-6">
+            <Panel className={isSettings ? "p-4 max-lg:order-last sm:p-6" : "p-4 sm:px-6 sm:py-7"} aria-label={t("auth.settings.profile")}>
               <div className="flex items-center gap-4">
                 <span
                   className="grid size-14 shrink-0 place-items-center rounded-full bg-soj-accent/10 font-display text-2xl font-semibold text-soj-accent"
@@ -44,13 +44,13 @@ export function AccountSurface({ page, children }: AccountSurfaceProps) {
                   <p className="mt-1 text-[13px] text-soj-success">{t("auth.me.signedIn")}</p>
                 </div>
               </div>
-              <dl className="mt-7 grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-4 text-sm">
+              <dl className="mt-4 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 sm:mt-7 sm:gap-x-6 sm:gap-y-4 text-sm">
                 <dt className="text-soj-muted">{t("auth.settings.handle")}</dt>
                 <dd className="break-words text-right font-mono">{user.handle}</dd>
                 <dt className="text-soj-muted">{t("auth.me.role")}</dt>
                 <dd className="break-words text-right">{user.roles.map((role) => roleLabel(t, role)).join(" · ") || "—"}</dd>
               </dl>
-              <div className="mt-6 grid gap-1 border-t border-soj-line pt-4">
+              <div className="mt-4 grid gap-1 border-t border-soj-line pt-2 sm:mt-6 sm:pt-4">
                 {links.map(({ href, icon: Icon, label }) => (
                   <LocalizedLink
                     key={href}

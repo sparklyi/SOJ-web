@@ -48,7 +48,7 @@ export function ProblemAdmin() {
   return (
     <PermissionGate anyOf={["problem.manage_all"]}>
       <Panel variant="flush" aria-label={t("admin.problems.title")}>
-        <PanelHeader title={t("admin.problems.title")} description={t("admin.problems.description")} />
+        <PanelHeader title={t("admin.problems.title")} />
         <PanelBody className="p-0">
           <ProblemBoard />
         </PanelBody>
@@ -143,9 +143,9 @@ function ProblemBoard() {
           >
             {(status) => t(status === "all" ? "admin.filters.all" : publicationStatusKey(status))}
           </FilterStrip>
-          <div className="ml-auto flex flex-1 items-center justify-end gap-2">
+          <div className="ml-auto flex min-w-0 flex-1 items-center justify-end gap-2 max-md:basis-full max-[420px]:flex-col max-[420px]:items-stretch">
             <SearchField
-              wrapperClassName="min-w-40 max-w-[320px] flex-1"
+              wrapperClassName="min-w-0 flex-1 md:min-w-40 md:max-w-[320px]"
               name="admin-problem-keyword"
               label={t("admin.problems.keyword")}
               value={draft.keyword}
@@ -171,7 +171,7 @@ function ProblemBoard() {
           </div>
         </div>
         <div hidden={!advanced} id="more-problem-filters">
-          <div className="grid grid-cols-[1fr_1fr_0.7fr_auto] items-end gap-4 [&_input]:h-10">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_0.7fr_auto] items-end gap-4 [&_input]:h-10">
             <Input
               name="admin-problem-owner"
               label={t("admin.problems.owner")}
@@ -228,7 +228,7 @@ function ProblemBoard() {
       {state.status === "loading" ? <p className="p-4 text-sm text-soj-muted">{t("admin.loading")}</p> : null}
       {state.status === "error" ? <p className="p-4 text-sm text-soj-danger">{state.message}</p> : null}
       {state.status === "ready" && state.problems.length === 0 ? (
-        <EmptyState title={t("admin.empty")} description={t("admin.problems.description")} compact />
+        <EmptyState title={t("admin.empty")} compact />
       ) : null}
       {state.status === "ready" && state.problems.length > 0 ? (
         <AdminTable>

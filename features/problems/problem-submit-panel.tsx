@@ -11,7 +11,7 @@ import { useBrowserSessionAvailable } from "@/components/auth/use-browser-sessio
 import { CodeWorkspace, StdinField, type WorkspaceValue } from "@/components/soj/code-workspace";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ShortcutModifier } from "@/components/ui/shortcut-modifier";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { restoreBrowserSession } from "@/lib/auth/session";
 import { browserStorage } from "@/lib/browser-storage";
 import { RunResultView } from "@/features/runs/run-result-view";
@@ -222,39 +222,36 @@ export const ProblemSubmitPanel = forwardRef<ProblemSubmitHandle, ProblemSubmitP
         bottomPanel={results}
         actions={
           <>
-            {!needsSession && (
+            {needsSession ? (
+              <SignInLink className={buttonVariants({ className: "mr-auto" })}>
+                {t("problems.signIn")}
+              </SignInLink>
+            ) : (
               <kbd className="soj-run-hint mr-auto font-mono text-xs text-soj-muted">
                 <ShortcutModifier /> + Enter
               </kbd>
-            )}
-            {needsSession && (
-              <p className="mr-auto text-[13px] text-soj-muted">
-                <SignInLink className="font-medium text-soj-accent hover:underline">
-                  {t("problems.signIn")}
-                </SignInLink>{" "}
-                {t("problems.signInHint")}
-              </p>
             )}
             <Button
               type="button"
               variant="secondary"
               disabled={!canRun}
               onClick={handleRun}
-              title={t("problems.runShortcutHint")}
+              title={t(needsSession ? "problems.signInToRun" : "problems.runShortcutHint")}
               aria-keyshortcuts="Control+Enter Meta+Enter"
               loading={runState.status === "pending"}
             >
               {runState.status !== "pending" && <Play size={15} aria-hidden />}
-              {needsSession ? t("problems.signInToRun") : runState.status === "pending" ? t("problems.runningTest") : t("problems.runTest")}
+              {runState.status === "pending" ? t("problems.runningTest") : t("problems.runTest")}
             </Button>
             <Button
               type="button"
               disabled={!canSubmit}
+              title={needsSession ? t("problems.signInToSubmit") : undefined}
               onClick={handleSubmit}
               loading={submissionState.status === "pending"}
             >
               {submissionState.status !== "pending" && <Send size={15} aria-hidden />}
-              {needsSession ? t("problems.signInToSubmit") : submissionState.status === "pending" ? t("problems.submitting") : t("problems.submitAction")}
+              {submissionState.status === "pending" ? t("problems.submitting") : t("problems.submitAction")}
             </Button>
           </>
         }

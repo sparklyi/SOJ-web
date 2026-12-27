@@ -21,8 +21,8 @@ export function BoardHeader({ contest, arena, frozen, final, children }: BoardHe
   const path = `/contests/${contest.id}`;
   const Icon = arena ? ChartNoAxesColumn : Radio;
   return (
-    <header className="flex min-w-0 flex-wrap items-end justify-between gap-5">
-      <div className="grid min-w-0 justify-items-start gap-2">
+    <header className="flex min-w-0 flex-wrap items-end justify-between gap-3 sm:gap-5">
+      <div className="grid min-w-0 grid-cols-1 justify-items-start gap-2">
         <LocalizedLink
           href={path}
           className="inline-flex max-w-full min-w-0 items-center gap-2 text-sm text-soj-muted hover:text-soj-accent"
@@ -35,10 +35,9 @@ export function BoardHeader({ contest, arena, frozen, final, children }: BoardHe
             {t(arena ? "arena.liveBoard" : "contests.scoreboard.title")}
           </h1>
           <ContestState status={final ? "ended" : frozen ? "frozen" : contest.status} t={t} />
-          {arena && <span className="text-sm font-medium text-soj-muted">{t("arena.label")}</span>}
         </div>
       </div>
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="flex flex-wrap items-center gap-2 max-sm:w-full max-sm:justify-between sm:gap-3">
         {children}
         <LocalizedLink href={`${path}/${arena ? "scoreboard" : "arena"}`} className={buttonVariants({ variant: "outline" })}>
           <Icon size={17} />

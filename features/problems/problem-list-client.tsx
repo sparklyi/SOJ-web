@@ -83,20 +83,20 @@ export function ProblemListClient({
   usePageCommand("problems.random", total && !picking ? pickProblem : null);
 
   return (
-    <div className="grid min-w-0 grid-cols-1 gap-5">
-      <header className="flex flex-wrap items-center justify-between gap-4">
+    <div className="grid min-w-0 grid-cols-1 gap-4 sm:gap-5">
+      <header className="flex flex-wrap items-center justify-between gap-2 sm:gap-4">
         <CollectionTitle icon={Layers} count={<NumberFlow value={total} locales={locale} />}>
           {t("problems.pageTitle")}
         </CollectionTitle>
-        <div className="flex min-w-0 flex-wrap items-center gap-3">
+        <div className="flex min-w-0 items-center gap-1 sm:gap-3">
           <ViewSwitch split={split} onChange={setSplit} />
-          <Button variant="ghost" type="button" onClick={toggleTags}>
+          <Button variant="ghost" type="button" onClick={toggleTags} title={t(tagAction)} className="max-sm:size-10 max-sm:p-0">
             {showTags ? <EyeOff size={16} aria-hidden /> : <Eye size={16} aria-hidden />}
-            {t(tagAction)}
+            <span className="max-sm:sr-only">{t(tagAction)}</span>
           </Button>
-          <Button type="button" onClick={pickProblem} disabled={total === 0} loading={picking}>
+          <Button type="button" onClick={pickProblem} disabled={total === 0} loading={picking} title={t("problems.random")} className="max-sm:size-10 max-sm:p-0">
             {!picking && <Shuffle size={16} aria-hidden />}
-            {t("problems.random")}
+            <span className="max-sm:sr-only">{t("problems.random")}</span>
           </Button>
         </div>
       </header>

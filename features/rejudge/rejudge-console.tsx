@@ -33,7 +33,7 @@ export function RejudgeConsole() {
   const { t } = useI18n();
 
   return (
-    <PageShell icon={RefreshCw} title={t("rejudge.title")} description={t("rejudge.description")}>
+    <PageShell icon={RefreshCw} title={t("rejudge.title")}>
       <PermissionGate anyOf={["submission.rejudge"]}>
         <RejudgeBoard />
       </PermissionGate>
@@ -56,7 +56,6 @@ export function ContestRejudgeConsole({ contestId }: { contestId: number }) {
     <PageShell
       icon={RefreshCw}
       title={`${t("rejudge.title")} · #${contestId}`}
-      description={t("rejudge.contestDescription")}
     >
       <PermissionGate anyOf={["contest.manage_all"]} override={access.judge}>
         <RejudgeBoard key={contestId} contestId={contestId} ended={access.ended} />
@@ -134,10 +133,10 @@ function RejudgeBoard({ contestId, ended }: { contestId?: number; ended?: boolea
   return (
     <div className="grid min-w-0 grid-cols-1 gap-5">
       <form onSubmit={handleCreate} className="soj-panel grid gap-3 p-5">
-        <div className="flex items-end gap-4">
+        <div className="grid grid-cols-1 gap-4 lg:flex lg:items-end">
           {contestId === undefined ? (
             <>
-              <div className="grid w-48 gap-2">
+              <div className="grid gap-2 lg:w-48">
                 <span className="text-sm font-medium">{t("rejudge.target")}</span>
                 <Select
                   disabled={pending}
@@ -157,7 +156,7 @@ function RejudgeBoard({ contestId, ended }: { contestId?: number; ended?: boolea
                   </SelectContent>
                 </Select>
               </div>
-              <div className="w-40">
+              <div className="lg:w-40">
                 <Input
                   name="rejudge-target"
                   disabled={pending}
@@ -228,7 +227,7 @@ function BatchBrowser({ contestId, selectedId, select, refresh }: BatchProps) {
   const batches = state.data.items;
   const current = batches.find((batch) => batch.id === selectedId) ?? batches[0];
   return (
-    <div className="grid min-w-0 grid-cols-[minmax(260px,28%)_minmax(0,1fr)] items-start gap-5">
+    <div className="grid min-w-0 grid-cols-1 md:grid-cols-[minmax(260px,28%)_minmax(0,1fr)] items-start gap-5">
       <Panel variant="flush" className="min-w-0">
         <PanelHeader
           title={
@@ -354,7 +353,7 @@ function BatchDetail({ id, refresh }: { id: number; refresh: () => void }) {
   if (denied || state.status !== "ready") {
     const forbidden = denied || (state.status === "error" && state.httpStatus === 403);
     return (
-      <Panel className="flex items-center justify-between gap-4 p-6">
+      <Panel className="flex flex-wrap items-center justify-between gap-4 p-6">
         <p role="alert" className="text-sm text-soj-danger">
           {t(forbidden ? "rejudge.detailDenied" : "rejudge.detailFailed")}
         </p>
@@ -371,8 +370,8 @@ function BatchDetail({ id, refresh }: { id: number; refresh: () => void }) {
   const progress = batch.totalCount ? Math.min(1, batch.completedCount / batch.totalCount) : 0;
   return (
     <section className="grid min-w-0 grid-cols-1 gap-5">
-      <Panel className="grid min-w-0 gap-5 p-6">
-        <header className="flex items-center justify-between gap-4">
+      <Panel className="grid min-w-0 grid-cols-1 gap-5 p-4 sm:p-6">
+        <header className="flex flex-wrap items-center justify-between gap-4">
           <div className="grid min-w-0 gap-1">
             <h2 className="flex items-center gap-2 font-mono text-[13px] text-soj-muted">
               <Activity size={16} className="text-soj-accent" />#{batch.id}
@@ -401,7 +400,7 @@ function BatchDetail({ id, refresh }: { id: number; refresh: () => void }) {
               style={{ width: `${progress * 100}%` }}
             />
           </div>
-          <dl className="mt-4 flex gap-7 text-[13px] text-soj-muted">
+          <dl className="mt-4 flex flex-wrap gap-x-7 gap-y-2 text-[13px] text-soj-muted">
             <div className="flex items-center gap-2">
               <dt>{t("rejudgeStatus.failed")}</dt>
               <dd className="font-mono font-semibold text-soj-danger">{batch.failedCount}</dd>
@@ -433,8 +432,8 @@ function BatchDetail({ id, refresh }: { id: number; refresh: () => void }) {
         )}
         {processing(batch) && !batch.canceledAt && (
           <form onSubmit={cancel} className="grid gap-2 border-t border-soj-line pt-4">
-            <div className="flex items-center gap-3">
-              <div className="flex-1">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+              <div className="min-w-0 flex-1">
                 <Input
                   name="rejudge-cancel-reason"
                   disabled={pending}

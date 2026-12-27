@@ -9,19 +9,13 @@ export async function AuthPage({ mode }: { mode: AuthMode }) {
   const register = mode === "register";
   return (
     <PageShell className="py-6">
-      <div className="soj-panel m-auto grid w-full max-w-[990px] grid-cols-2 overflow-hidden">
-        <div className="relative grid content-center justify-items-center gap-6 overflow-hidden border-r border-soj-line bg-soj-surface/70 p-8 text-center">
+      <div className="soj-panel m-auto grid w-full max-w-md overflow-hidden min-[800px]:max-w-[990px] min-[800px]:grid-cols-2">
+        <div className="relative hidden content-center justify-items-center gap-6 overflow-hidden border-r border-soj-line bg-soj-surface/70 p-8 text-center min-[800px]:grid">
           <Dial showClock={false} />
-          <p className="relative grid gap-2 text-[15px] text-soj-muted">
-            <span className="soj-display text-4xl text-soj-text">Sundial</span>
-            {t("home.statement")}
-          </p>
+          <span className="soj-display text-4xl">Sundial</span>
         </div>
-        <div className="my-auto grid gap-6 px-[clamp(36px,4vw,64px)] py-[clamp(32px,5vh,56px)]">
-          <header className="grid gap-2">
-            <h1 className="text-3xl font-semibold">{t(`auth.${mode}.title`)}</h1>
-            <p className="text-sm leading-6 text-soj-muted">{t(`auth.${mode}.description`)}</p>
-          </header>
+        <div className="my-auto grid min-w-0 gap-6 px-5 py-7 sm:px-[clamp(36px,4vw,64px)] sm:py-[clamp(32px,5vh,56px)]">
+          <h1 className="text-3xl font-semibold">{t(`auth.${mode}.title`)}</h1>
           <AuthForm mode={mode} />
           <p className="text-center text-sm text-soj-muted">
             {t(register ? "auth.form.registerFooter" : "auth.form.loginFooter")}{" "}

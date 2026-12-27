@@ -19,7 +19,7 @@ test("playground opens for a visitor and seeds a starter template", async ({ pag
 
   // 未登录能看到编辑器，但运行需要登录：输出面板是登录空态，不是「还没运行」。
   await expect(page.getByRole("region", { name: "Output" })).toBeVisible();
-  await expect(page.getByText("Sign in to run code and see the output.")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Output" }).getByRole("link", { name: "Sign in" })).toBeVisible();
 });
 
 test("playground is reachable from the primary navigation", async ({ page }) => {

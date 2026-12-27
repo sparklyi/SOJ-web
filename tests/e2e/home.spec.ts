@@ -122,13 +122,13 @@ for (const theme of ["light", "dark"] as const) {
     const plinth = page.getByRole("region", { name: /Sundial/ });
     const join = page.getByRole("region", { name: "Join us" });
 
-    // 铭牌上的三个标签 + 收束句 + 出口链接：这些字都不大，
+    // 铭牌上的三个标签和入口链接：这些字都不大，
     // 而它们恰恰是「说明那些大数字是什么」「点了会去哪」的字。
     const labels: Array<[string, Locator]> = [
       ["Problems", plinth.getByText("Problems", { exact: true })],
       ["Submissions", plinth.getByText("Submissions", { exact: true })],
       ["Languages (plinth)", plinth.getByText("Languages", { exact: true })],
-      ["statement", join.getByText("Think in algorithms. Prove every answer.")],
+      ["join", join.getByText("JOIN US", { exact: true })],
       ["explore link", plinth.getByRole("link", { name: "Explore problems" })],
     ];
 

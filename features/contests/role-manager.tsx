@@ -31,7 +31,6 @@ export function ContestRoleManager({ contestId }: { contestId: number }) {
     <PageShell
       icon={KeyRound}
       title={`${t("roles.contestTitle")} · #${contestId}`}
-      description={t("roles.contestDescription")}
     >
       <PermissionGate anyOf={["contest.manage_all"]} override={access.manage}>
         <ContestRoleBoard
@@ -83,7 +82,7 @@ function ContestRoleBoard({ contestId, refresh }: { contestId: number; refresh: 
   }
 
   return (
-    <div className="grid grid-cols-[minmax(280px,28%)_minmax(0,1fr)] items-start gap-5">
+    <div className="grid grid-cols-1 md:grid-cols-[minmax(280px,28%)_minmax(0,1fr)] items-start gap-5">
       <Panel>
         <PanelHeader
           title={
@@ -169,7 +168,7 @@ function Assignments({
       ) : state.status !== "ready" || !state.data.assignments.length ? (
         <EmptyState icon={Users} title={t(state.status === "ready" ? "roles.assignmentsEmpty" : "common.loadError")} />
       ) : (
-        <div className="soj-table-scroll">
+        <div className="soj-table-scroll" data-layout="records">
           <Table>
             <TableHead sticky>
               <TableRow>

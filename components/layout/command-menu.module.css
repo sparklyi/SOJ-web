@@ -102,3 +102,11 @@
 }
 .hints kbd:nth-child(n+3) { margin-left: 10px; }
 .hints svg { width: 12px; height: 12px; }
+@media (max-width: 639px) {
+  .dialog { top: max(10px, env(safe-area-inset-top)); }
+  .inputRow { padding-left: 14px; }
+  .inputRow input { height: 54px; }
+  .hints { display: none; }
+  .list { max-height: min(52dvh, 460px); }
+  .list [cmdk-item] { height: 46px; padding-inline: 10px; }
+}

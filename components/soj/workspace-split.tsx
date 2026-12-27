@@ -1,22 +1,38 @@
 "use client";
 
-import { GripVertical } from "@/components/icons";
+import { CodeXml, FileText, GripVertical, Terminal } from "@/components/icons";
 import type { ReactNode } from "react";
 import { Group, Panel, Separator } from "react-resizable-panels";
 import { useI18n } from "@/components/providers/i18n-provider";
+import { useCompactLayout } from "@/components/layout/use-compact-layout";
+import { Button } from "@/components/ui/button";
 
 type WorkspaceSplitProps = {
   left: ReactNode;
   right: ReactNode;
   leftSize?: string;
+  playground?: boolean;
+  showRight: boolean;
+  onSwitch: (right: boolean) => void;
 };
 
-export function WorkspaceSplit({ left, right, leftSize = "49%" }: WorkspaceSplitProps) {
+export function WorkspaceSplit({ left, right, leftSize = "49%", playground, showRight, onSwitch }: WorkspaceSplitProps) {
   const { t } = useI18n();
+  const compact = useCompactLayout();
+  const Left = playground ? CodeXml : FileText;
+  const Right = playground ? Terminal : CodeXml;
   return (
-    <div className="min-h-[505px] flex-1">
-      <Group orientation="horizontal">
-        <Panel defaultSize={leftSize} minSize="360px" className="rounded-soj-lg">{left}</Panel>
+    <div className="soj-work-split min-h-0 flex-1" data-pane={showRight ? "right" : "left"}>
+      <div className="soj-work-switch" role="group" aria-label={t("browse.view")}>
+        <Button variant="ghost" type="button" aria-pressed={!showRight} onClick={() => onSwitch(false)}>
+          <Left size={16} />{t(playground ? "problems.sourceCode" : "problem.statement")}
+        </Button>
+        <Button variant="ghost" type="button" aria-pressed={showRight} onClick={() => onSwitch(true)}>
+          <Right size={16} />{t(playground ? "playground.io" : "problems.sourceCode")}
+        </Button>
+      </div>
+      <Group orientation="horizontal" disabled={compact}>
+        <Panel defaultSize={leftSize} minSize={compact ? 0 : "360px"} className="rounded-soj-lg">{left}</Panel>
         <Separator
           aria-label={t("problems.resize")}
           title={t("problems.resizeHint")}
@@ -26,7 +42,7 @@ export function WorkspaceSplit({ left, right, leftSize = "49%" }: WorkspaceSplit
             <GripVertical aria-hidden size={16} />
           </span>
         </Separator>
-        <Panel minSize="360px" className="rounded-soj-lg">{right}</Panel>
+        <Panel minSize={compact ? 0 : "360px"} className="rounded-soj-lg">{right}</Panel>
       </Group>
     </div>
   );

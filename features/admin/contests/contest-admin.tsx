@@ -43,10 +43,7 @@ export function ContestAdmin() {
   return (
     <PermissionGate anyOf={["contest.manage_all", "contest.create"]}>
       <Panel variant="flush" aria-label={title}>
-        <PanelHeader
-          title={title}
-          description={t(manageAll ? "admin.contests.description" : "manage.contests.createDescription")}
-        />
+        <PanelHeader title={title} />
         <PanelBody className="p-0">
           {manageAll ? (
             <ContestBoard />
@@ -136,7 +133,7 @@ function ContestBoard() {
           {(value) => t(value === "all" ? "admin.filters.all" : contestStatusKey(value))}
         </FilterStrip>
         <SearchField
-          wrapperClassName="ml-auto min-w-44 max-w-[325px] flex-1"
+          wrapperClassName="min-w-0 flex-1 max-sm:basis-full sm:ml-auto sm:min-w-44 sm:max-w-[325px]"
           name="admin-contest-keyword"
           label={t("admin.problems.keyword")}
           value={keyword}

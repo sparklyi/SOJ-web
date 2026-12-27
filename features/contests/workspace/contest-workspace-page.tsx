@@ -37,6 +37,7 @@ export function ContestWorkspacePage({ contest, problem, languages: initialLangu
   const [languages, setLanguages] = useState<JudgeLanguage[]>(initialLanguages);
   const [languageError, setLanguageError] = useState<string>();
   const apiMode = getApiMode();
+  const [showEditor, setShowEditor] = useState(false);
   const contestProblem = contest.problems.find((item) => item.problemId === problem.id);
   const label = contestProblem?.label ?? `#${problem.id}`;
   const [workspace, setWorkspace] = useState<WorkspaceValue>({
@@ -79,7 +80,7 @@ export function ContestWorkspacePage({ contest, problem, languages: initialLangu
 
   return (
     <WorkspaceFrame>
-      <header className="flex min-h-11 flex-wrap items-center justify-between gap-4">
+      <header className="flex min-h-11 flex-wrap items-center justify-between gap-2 lg:gap-4">
         <div className="flex min-w-0 flex-wrap items-center gap-3">
           <LocalizedLink
             href={`/contests/${contest.id}`}
@@ -93,7 +94,7 @@ export function ContestWorkspacePage({ contest, problem, languages: initialLangu
           <Badge tone="accent">{t("contests.workspace.problem", { label })}</Badge>
           <h1 className="max-w-[42ch] text-[26px] font-semibold tracking-tight wrap-anywhere">{problem.title}</h1>
         </div>
-        <div className="flex flex-wrap items-center gap-4 text-[13px] text-soj-muted">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-soj-muted lg:gap-4">
           <span className="inline-flex items-center gap-2 font-mono" title={t("problems.time")}>
             <Clock3 aria-hidden size={15} />
             {formatDuration(problem.timeLimitMs, locale)}
@@ -107,6 +108,8 @@ export function ContestWorkspacePage({ contest, problem, languages: initialLangu
         </div>
       </header>
       <WorkspaceSplit
+        showRight={showEditor}
+        onSwitch={setShowEditor}
         left={<ProblemStatement problem={problem} t={t} />}
         right={
           <aside className="flex h-full min-h-0 flex-col gap-3">
@@ -115,7 +118,7 @@ export function ContestWorkspacePage({ contest, problem, languages: initialLangu
                 {languageError}
               </p>
             )}
-            <div className="min-h-[315px] flex-1">
+            <div className="min-h-0 flex-1">
               <CodeWorkspace
                 fill
                 showStdin={false}
@@ -152,7 +155,11 @@ export function ContestWorkspacePage({ contest, problem, languages: initialLangu
                 }
               />
             </div>
-            <section className="soj-panel max-h-[38%] overflow-auto px-4 py-3" aria-live="polite">
+            <section
+              className="soj-panel max-h-[38%] overflow-auto px-4 py-3"
+              aria-live="polite"
+              data-idle={submitState.status === "idle"}
+            >
               <h2 className="mb-2 text-sm font-semibold">{t("contests.workspace.judgeFeedback")}</h2>
               {submitState.status === "idle" ? (
                 <p className="text-sm text-soj-muted">{t("contests.workspace.awaitingSubmission")}</p>

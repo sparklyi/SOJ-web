@@ -27,7 +27,7 @@ export function AdminOverview() {
 
   return (
     <PermissionGate anyOf={adminModulePermissions()}>
-      <div className="mb-6 flex items-center justify-between gap-3">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2 sm:mb-6 sm:gap-3">
         <h2 className={shell.title}>{t("admin.overview.title")}</h2>
         {(audit || languages || totals.some((item) => item.permission !== "contest.create")) && (
           <Button variant="outline" size="sm" onClick={() => refresh((value) => value + 1)}>
@@ -67,7 +67,6 @@ function Metric({ item }: { item: AdminModule }) {
         <ArrowUpRight size={15} className="ml-auto" />
       </span>
       {item.permission === "contest.create" ? <Plus size={28} /> : <Total item={item} />}
-      <p>{t(item.descriptionKey)}</p>
     </LocalizedLink>
   );
 }

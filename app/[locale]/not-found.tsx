@@ -10,16 +10,15 @@ export default async function NotFound() {
   const t = await getServerTranslator();
   return (
     <PageShell>
-      <section className="m-auto grid max-w-lg justify-items-center gap-5 text-center">
-        <div className="soj-display inline-flex items-center gap-1 text-[124px] [--display-size:124px] text-soj-accent" aria-hidden>
+      <section className="m-auto grid w-full max-w-lg grid-cols-1 justify-items-center gap-5 text-center">
+        <div className="soj-display inline-flex items-center gap-1 [--display-size:min(30vw,124px)] text-soj-accent" aria-hidden>
           4<SundialMark size={108} className="h-[.88em] w-[.88em]" />4
         </div>
         <div className="grid gap-2">
           <h1 className="text-3xl font-semibold"><span className="sr-only">404 · </span>{t("page.notFound")}</h1>
-          <p className="text-soj-muted">{t("page.notFoundHelp")}</p>
         </div>
         <CommandLaunch className="mt-3 w-full justify-start bg-soj-bg-raised text-sm shadow-xs [&_kbd]:ml-auto [&_kbd]:text-xs" />
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center justify-center gap-3 max-sm:flex-col-reverse">
           <LocalizedLink href="/" className={buttonVariants({ variant: "ghost" })}>
             <ArrowLeft size={16} />{t("page.home")}
           </LocalizedLink>

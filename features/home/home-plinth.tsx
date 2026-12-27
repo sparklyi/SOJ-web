@@ -25,7 +25,6 @@ export async function HomePlinth({ facts }: { facts: SiteFacts }) {
             <span className={styles.word}>Sundial</span>
             <span className={styles.category}><Sunrise aria-hidden size={22} />{t("home.plinth.category")}</span>
           </h1>
-          <p className={styles.lead}>{t("home.plinth.lead")}</p>
           <div className={styles.actions}>
             <LocalizedLink href="/problems" className={cn(buttonVariants({ size: "lg" }), styles.primary)}>
               {t("home.exploreProblems")}<ArrowRight aria-hidden size={19} />

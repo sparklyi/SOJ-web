@@ -49,3 +49,16 @@
   font-variant-numeric: tabular-nums;
   color: var(--color-soj-text);
 }
+@media (max-width: 799px) {
+  .scene { order: -1; width: min(78vw, max(200px, 38svh), 354px); }
+  .scene::before { inset: -18% -30%; }
+  .clock {
+    bottom: -8px;
+    right: -4%;
+    padding-inline: 10px;
+    gap: 5px;
+    border-radius: 999px;
+    background: var(--color-soj-bg-raised);
+  }
+  .clock, .digits { font-size: 12px; }
+}

@@ -62,10 +62,7 @@ export function CreateStep({ busy, onCreate }: CreateStepProps) {
   return (
     <section className={styles.create}>
       <form className={`soj-panel ${styles.form}`} onSubmit={submit}>
-        <header>
-          <h2>{t("authoring.studio.basics")}</h2>
-          <p>{t("authoring.create.description")}</p>
-        </header>
+        <h2>{t("authoring.studio.basics")}</h2>
         <Input
           id="create-problem-title"
           maxLength={255}

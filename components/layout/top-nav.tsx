@@ -1,6 +1,6 @@
 "use client";
 
-import { LogOut, Moon, Sun } from "@/components/icons";
+import { LogOut, Menu, Moon, Sun } from "@/components/icons";
 import { useLinkStatus } from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useAppearance } from "./use-appearance";
@@ -13,6 +13,7 @@ import { useI18n } from "@/components/providers/i18n-provider";
 import { SundialMark } from "@/components/soj/sundial-mark";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { Dialog, DialogClose, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { unlocalizePath } from "@/lib/i18n/routing";
 import { cn } from "@/lib/ui/cn";
 import { CommandMenu } from "./command-menu";
@@ -38,6 +39,7 @@ export function TopNav() {
     ...visibleManageModules(can),
     ...visibleAdminModules(can),
   ].map(({ labelKey, path, key }) => ({ labelKey, href: path, icon: moduleIcons[key] }));
+  const isCurrent = (href: string) => path === href || (href !== "/" && path.startsWith(`${href}/`));
 
   async function handleLogout() {
     try {
@@ -61,7 +63,7 @@ export function TopNav() {
             <LocalizedLink
               key={href}
               href={href}
-              aria-current={path === href || (href !== "/" && path.startsWith(`${href}/`)) ? "page" : undefined}
+              aria-current={isCurrent(href) ? "page" : undefined}
             >
               <Icon size={17} /><span>{t(labelKey)}</span><NavigationHint />
             </LocalizedLink>
@@ -72,6 +74,42 @@ export function TopNav() {
           <ThemeToggle />
           <LanguageSwitcher />
         </div>
+        <Dialog>
+          <DialogTrigger asChild>
+            <Button type="button" iconOnly variant="ghost" className={styles.menuButton} aria-label={t("nav.menu")}>
+              <Menu size={21} />
+            </Button>
+          </DialogTrigger>
+          <DialogContent className={styles.menu} aria-describedby={undefined}>
+            <DialogTitle className="px-3 pt-1 pb-3">{t("nav.menu")}</DialogTitle>
+            <nav aria-label={t("nav.primary")}>
+              {pages.map(({ href, labelKey, icon: Icon }) => (
+                <DialogClose key={href} asChild>
+                  <LocalizedLink href={href} aria-current={isCurrent(href) ? "page" : undefined}>
+                    <Icon size={19} />{t(labelKey)}
+                  </LocalizedLink>
+                </DialogClose>
+              ))}
+            </nav>
+            <div className="mt-2 grid border-t border-soj-line pt-2">
+              {account && <p className="truncate px-3 py-1.5 text-sm text-soj-muted">{account.displayName}</p>}
+              {(account ? accountPages : guestPages).map(({ href, labelKey, icon: Icon }) => (
+                <DialogClose asChild key={href}>
+                  <LocalizedLink href={href} aria-current={isCurrent(href) ? "page" : undefined}>
+                    <Icon size={19} />{t(labelKey)}
+                  </LocalizedLink>
+                </DialogClose>
+              ))}
+              {account && (
+                <DialogClose asChild>
+                  <Button type="button" variant="ghost" onClick={() => guard(handleLogout)}>
+                    <LogOut size={19} />{t("nav.account.logout")}
+                  </Button>
+                </DialogClose>
+              )}
+            </div>
+          </DialogContent>
+        </Dialog>
         {account ? (
           <Popover>
             <PopoverTrigger asChild>

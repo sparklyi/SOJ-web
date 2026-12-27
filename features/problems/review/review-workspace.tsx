@@ -29,7 +29,7 @@ export function ReviewWorkspace({ initialId }: { initialId?: number } = {}) {
   const { t } = useI18n();
   const { user } = useAuth();
   return (
-    <PageShell icon={CircleCheck} title={t("review.title")} description={t("review.description")}>
+    <PageShell icon={CircleCheck} title={t("review.title")}>
       <PermissionGate anyOf={gatePermissions["problem.review.queue"]}>
         <ReviewWorkspaceContent key={user?.id} initialId={initialId} />
       </PermissionGate>
@@ -79,7 +79,7 @@ function ReviewQueue({ initialId, reload, drafts, write }: QueueProps) {
   const problems = state.data.items;
   const selected = problems.find((problem) => problem.id === selectedId) ?? problems[0];
   return (
-    <div className="grid grid-cols-[minmax(210px,21%)_minmax(0,1fr)_minmax(280px,26%)] items-start gap-5">
+    <div className="grid grid-cols-1 lg:grid-cols-[minmax(210px,21%)_minmax(0,1fr)_minmax(280px,26%)] items-start gap-5">
       <Panel variant="flush" className="min-w-0">
         <PanelHeader
           title={
@@ -91,7 +91,7 @@ function ReviewQueue({ initialId, reload, drafts, write }: QueueProps) {
           className="items-center py-3"
           action={refresh}
         />
-        <ul className="grid max-h-[60dvh] grid-cols-1 gap-1 overflow-auto p-2">
+        <ul className="grid max-h-[32dvh] lg:max-h-[60dvh] grid-cols-1 gap-1 overflow-auto p-2">
           {problems.map((problem) => (
             <li key={problem.id}>
               <Button

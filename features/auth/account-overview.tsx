@@ -105,13 +105,13 @@ function ActivityPanel({ history: { items, total } }: { history: HistoryPage }) 
 
   return (
     <div className="grid min-w-0 grid-cols-1 gap-5">
-      <Panel className="grid gap-5 p-6" aria-label={t("auth.me.progress")}>
+      <Panel className="grid min-w-0 grid-cols-1 gap-4 p-4 sm:gap-5 sm:p-6" aria-label={t("auth.me.progress")}>
         <header className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-xl font-semibold">{t("auth.me.progress")}</h2>
-            <p className="mt-1.5 text-[13px] text-soj-muted">
-              {items.length < total ? t("auth.me.progressScope", { count: items.length, total }) : t("auth.me.allActivity")}
-            </p>
+            {items.length < total && (
+              <p className="mt-1.5 text-[13px] text-soj-muted">{t("auth.me.progressScope", { count: items.length, total })}</p>
+            )}
           </div>
           <LocalizedLink
             href="/problems"
@@ -121,8 +121,8 @@ function ActivityPanel({ history: { items, total } }: { history: HistoryPage }) 
             <ArrowRight size={16} />
           </LocalizedLink>
         </header>
-        <div className="grid grid-cols-[9rem_minmax(10rem,1fr)_minmax(9rem,.8fr)] items-center gap-7">
-          <div className="relative grid aspect-square place-content-center justify-items-center">
+        <div className="grid grid-cols-[minmax(0,0.85fr)_minmax(0,1fr)] items-center gap-3 sm:grid-cols-[9rem_minmax(10rem,1fr)_minmax(9rem,.8fr)] sm:gap-6">
+          <div className="relative grid aspect-square w-full max-w-36 place-content-center justify-items-center">
             <svg viewBox="0 0 120 120" className="absolute inset-0 size-full -rotate-90" fill="none" aria-hidden>
               <circle cx={60} cy={60} r={54} strokeWidth={1} stroke="currentColor" className="text-soj-line" />
               {groups.map(({ id, count, color }, index) => {
@@ -164,7 +164,7 @@ function ActivityPanel({ history: { items, total } }: { history: HistoryPage }) 
                 disabled={!count}
                 aria-pressed={filter === id}
                 onClick={() => show(id)}
-                className="justify-start gap-3 aria-pressed:bg-soj-surface aria-pressed:text-soj-text"
+                className="justify-start gap-1.5 max-sm:px-1 sm:gap-3 aria-pressed:bg-soj-surface aria-pressed:text-soj-text"
               >
                 <span aria-hidden className={cn("size-2 rounded-full bg-current", color)} />
                 {t(`auth.me.${id}`)}
@@ -172,7 +172,7 @@ function ActivityPanel({ history: { items, total } }: { history: HistoryPage }) 
               </Button>
             ))}
           </div>
-          <dl className="grid gap-3 border-l border-soj-line pl-7">
+          <dl className="col-span-2 grid grid-cols-2 gap-3 border-soj-line max-sm:border-t max-sm:pt-4 sm:col-span-1 sm:grid-cols-1 sm:border-l sm:pl-6">
             {(
               [
                 ["auth.me.totalAttempted", attempted],
@@ -188,7 +188,7 @@ function ActivityPanel({ history: { items, total } }: { history: HistoryPage }) 
         </div>
       </Panel>
       <Panel variant="flush" aria-label={t("auth.me.latest")}>
-        <header className="flex min-h-16 items-center justify-between gap-3 border-b border-soj-line px-6">
+        <header className="flex min-h-16 flex-wrap items-center justify-between gap-2 border-b border-soj-line px-4 py-3 sm:px-6">
           <h2 className="flex items-center gap-2.5 text-lg font-semibold">
             <History size={18} className="text-soj-accent" />
             {t("auth.me.latest")}
@@ -204,15 +204,15 @@ function ActivityPanel({ history: { items, total } }: { history: HistoryPage }) 
             <li key={item.id}>
               <LocalizedLink
                 href={`/submissions/${item.id}`}
-                className="group flex items-center gap-4 px-6 py-3.5 text-sm transition-colors hover:bg-soj-surface focus-visible:-outline-offset-2"
+                className="group grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 px-4 py-3.5 text-sm sm:flex sm:gap-4 sm:px-6 transition-colors hover:bg-soj-surface focus-visible:-outline-offset-2"
               >
                 <span className="min-w-10 font-mono text-[13px] text-soj-muted">#{item.id}</span>
                 <span className="min-w-0 flex-1 truncate font-medium group-hover:text-soj-accent">{item.problemTitle}</span>
                 <VerdictBadge status={item.status} />
-                <time dateTime={item.submittedAt} className="min-w-28 text-right text-[13px] tabular-nums text-soj-muted">
+                <time dateTime={item.submittedAt} className="col-span-2 col-start-2 text-[13px] tabular-nums text-soj-muted sm:min-w-28 sm:text-right">
                   {date.format(new Date(item.submittedAt))}
                 </time>
-                <ChevronRight size={15} className="text-soj-muted group-hover:text-soj-accent" />
+                <ChevronRight size={15} className="hidden text-soj-muted sm:block group-hover:text-soj-accent" />
               </LocalizedLink>
             </li>
           ))}

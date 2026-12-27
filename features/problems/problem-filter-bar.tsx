@@ -79,14 +79,14 @@ export function ProblemFilterBar({ query = "", difficulty, tagId, tags }: Proble
   return (
     <form
       ref={readInitialValues}
-      className="flex flex-wrap items-center gap-3"
+      className="flex flex-wrap items-center gap-2 sm:gap-3"
       role="search"
       onSubmit={submitSearch}
       aria-busy={isPending}
       aria-label={t("problems.findNext")}
     >
       <SearchField
-        wrapperClassName="min-w-48 flex-1"
+        wrapperClassName="min-w-48 flex-1 max-sm:basis-full"
         id="problem-search"
         name="query"
         label={t("problems.search")}
@@ -95,7 +95,7 @@ export function ProblemFilterBar({ query = "", difficulty, tagId, tags }: Proble
         placeholder={t("problems.searchPlaceholder")}
       />
       <div
-        className="flex flex-wrap items-center gap-1 rounded-soj-md bg-soj-surface p-1"
+        className="flex flex-wrap items-center gap-1 rounded-soj-md bg-soj-surface p-1 max-sm:w-full max-sm:justify-between"
         role="group"
         aria-label={t("problems.difficulty")}
       >
@@ -107,13 +107,13 @@ export function ProblemFilterBar({ query = "", difficulty, tagId, tags }: Proble
             size="sm"
             aria-pressed={value === difficulty}
             className={cn(
-              "gap-2 rounded-soj-sm px-2.5 font-medium",
+              "gap-2 rounded-soj-sm px-2.5 font-medium max-sm:h-9 max-sm:flex-1 max-sm:gap-1 max-sm:px-1",
               value === difficulty &&
                 "border-soj-line bg-soj-bg-raised text-soj-accent shadow-xs hover:bg-soj-bg-raised hover:text-soj-accent",
             )}
             onClick={() => applySearch({ difficulty: difficulty === value ? "" : (value ?? "") })}
           >
-            {value && <DifficultyScale difficulty={value} />}
+            {value && <span className="max-[400px]:hidden"><DifficultyScale difficulty={value} /></span>}
             {value ? t(problemDifficultyLabelKey[value]) : t("problems.allDifficulties")}
           </Button>
         ))}
@@ -133,14 +133,14 @@ export function ProblemFilterBar({ query = "", difficulty, tagId, tags }: Proble
           applyFilters({ q: search, tag_id: tag?.id.toString() ?? "" });
         }}
       />
-      <Button type="submit" variant="outline" className="bg-soj-bg-raised" loading={isPending}>
+      <Button type="submit" variant="outline" className="bg-soj-bg-raised max-sm:px-3" loading={isPending}>
         {!isPending && <SlidersHorizontal size={16} aria-hidden />}
         {t("problems.applyFilters")}
       </Button>
       {hasFilters && (
-        <Button type="button" variant="ghost" size="sm" onClick={resetFilters}>
+        <Button type="button" variant="ghost" size="sm" onClick={resetFilters} className="max-sm:size-10 max-sm:p-0">
           <X size={15} aria-hidden />
-          {t("problems.reset")}
+          <span className="max-sm:sr-only">{t("problems.reset")}</span>
         </Button>
       )}
       {invalidTag && (

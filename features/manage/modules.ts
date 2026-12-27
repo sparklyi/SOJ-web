@@ -16,7 +16,6 @@ export type ManageModule = {
   path: string;
   gate: ManageGate;
   labelKey: MessageKey;
-  descriptionKey: MessageKey;
 };
 
 /**
@@ -32,21 +31,18 @@ export const manageModules: readonly ManageModule[] = [
     path: "/manage/problems",
     gate: "problem.authoring.access",
     labelKey: "manage.card.authoring.label",
-    descriptionKey: "manage.card.authoring.description",
   },
   {
     key: "review",
     path: "/manage/reviews",
     gate: "problem.review.queue",
     labelKey: "manage.card.review.label",
-    descriptionKey: "manage.card.review.description",
   },
   {
     key: "rejudge",
     path: "/manage/rejudge",
     gate: "submission.rejudge",
     labelKey: "manage.card.rejudge.label",
-    descriptionKey: "manage.card.rejudge.description",
   },
 ];
 

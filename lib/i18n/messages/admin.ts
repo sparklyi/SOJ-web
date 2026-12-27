@@ -35,12 +35,6 @@ export const adminMessages = {
   "admin.tab.users": { en: "Users", "zh-CN": "用户" },
   "admin.tab.roles": { en: "Roles", "zh-CN": "角色权限" },
   "admin.tab.audit": { en: "Audit", "zh-CN": "审计" },
-  "admin.overview.languages": { en: "Enable or disable judge languages.", "zh-CN": "启用或停用测评语言。" },
-  "admin.overview.problems": { en: "Filter problems and take them down or re-list them.", "zh-CN": "筛选全站题目，下架或重新上架。" },
-  "admin.overview.contests": { en: "Create, edit, and archive contests.", "zh-CN": "创建、编辑与归档竞赛。" },
-  "admin.overview.users": { en: "Search users, change status, and grant roles.", "zh-CN": "检索用户、调整状态与授予角色。" },
-  "admin.overview.roles": { en: "Edit which permissions each role holds.", "zh-CN": "编辑每个角色持有的权限。" },
-  "admin.overview.audit": { en: "Read the administrative audit trail.", "zh-CN": "查看管理操作审计记录。" },
 
   "admin.refresh": { en: "Refresh", "zh-CN": "刷新" },
   "admin.loading": { en: "Loading…", "zh-CN": "加载中…" },
@@ -52,10 +46,6 @@ export const adminMessages = {
   "admin.status": { en: "Status", "zh-CN": "状态" },
 
   "admin.languages.title": { en: "Judge languages", "zh-CN": "测评语言" },
-  "admin.languages.description": {
-    en: "A disabled language disappears from the submission page and is rejected by the server; enabling it restores both immediately.",
-    "zh-CN": "停用后提交页不再展示该语言，服务端也会拒绝；重新启用即刻恢复。",
-  },
   "admin.languages.name": { en: "Language", "zh-CN": "语言" },
   "admin.languages.limits": { en: "Default limits", "zh-CN": "默认限制" },
   "admin.languages.filter.enabled": { en: "Available", "zh-CN": "可用" },
@@ -68,10 +58,6 @@ export const adminMessages = {
   "admin.languages.failed": { en: "The language update failed.", "zh-CN": "语言更新失败。" },
 
   "admin.problems.title": { en: "Problem management", "zh-CN": "题目管理" },
-  "admin.problems.description": {
-    en: "Search every problem by keyword, status, or author; archive removes it from the catalog, restore re-lists it in its previous state.",
-    "zh-CN": "按关键词、状态或作者检索全站题目；下架移出题单，重新上架恢复到归档前的状态。",
-  },
   "admin.problems.keyword": { en: "Keyword", "zh-CN": "关键词" },
   "admin.problems.owner": { en: "Author", "zh-CN": "作者" },
   "admin.problems.ownerPlaceholder": { en: "Username contains…", "zh-CN": "用户名包含…" },
@@ -89,10 +75,6 @@ export const adminMessages = {
   "admin.problems.failed": { en: "The problem action failed.", "zh-CN": "题目操作失败。" },
 
   "admin.contests.title": { en: "Contest management", "zh-CN": "竞赛管理" },
-  "admin.contests.description": {
-    en: "Create a contest, edit its schedule and problems, or archive it.",
-    "zh-CN": "创建竞赛、编辑赛程与题目，或将其归档。",
-  },
   "admin.contests.moveUp": { en: "Move up", "zh-CN": "上移" },
   "admin.contests.moveDown": { en: "Move down", "zh-CN": "下移" },
   "admin.contests.reorder": { en: "Reorder problem {number}", "zh-CN": "调整第 {number} 题顺序" },
@@ -123,10 +105,6 @@ export const adminMessages = {
   "admin.contests.empty": { en: "No contests match this filter.", "zh-CN": "没有符合条件的竞赛。" },
 
   "admin.audit.title": { en: "Audit trail", "zh-CN": "审计记录" },
-  "admin.audit.description": {
-    en: "Every administrative action with its operator, time, object, and reason; filter by object to inspect one record's history.",
-    "zh-CN": "所有管理动作的操作人、时间、对象与原因；可按对象检索某条记录的历史。",
-  },
   "admin.audit.objectType": { en: "Object type", "zh-CN": "对象类型" },
   "admin.audit.objectId": { en: "Object ID", "zh-CN": "对象 ID" },
   "admin.audit.actorId": { en: "Operator ID", "zh-CN": "操作人 ID" },
@@ -142,10 +120,6 @@ export const adminMessages = {
   "admin.audit.removed": { en: "Removed permissions", "zh-CN": "移除权限" },
 
   "admin.roles.title": { en: "Role permissions", "zh-CN": "角色权限矩阵" },
-  "admin.roles.description": {
-    en: "Save each role separately and give a reason for the change. Admin and root always have all permissions.",
-    "zh-CN": "每个角色单独保存，变更时需要填写原因。管理员和超级管理员始终拥有全部权限。",
-  },
   "admin.roles.search": { en: "Find a permission or consumer", "zh-CN": "搜索权限代码、分组或使用方" },
   "admin.roles.scope": { en: "Permission scope", "zh-CN": "权限范围" },
   "admin.roles.allScopes": { en: "All scopes", "zh-CN": "全部范围" },

@@ -7,6 +7,7 @@ import { cn } from "@/lib/ui/cn";
 
 export const Dialog = DialogPrimitive.Root;
 export const DialogTrigger = DialogPrimitive.Trigger;
+export const DialogClose = DialogPrimitive.Close;
 
 export function DialogContent({ className, children, dismissible = true, ...props }: DialogPrimitive.DialogContentProps & { dismissible?: boolean }) {
   const { t } = useI18n();
@@ -22,7 +23,7 @@ export function DialogContent({ className, children, dismissible = true, ...prop
       */}
       <DialogPrimitive.Content
         className={cn(
-          "soj-sheet fixed left-1/2 top-1/2 z-50 max-h-[92vh] w-[min(94vw,460px)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto text-soj-text",
+          "soj-sheet fixed left-1/2 top-1/2 z-50 max-h-[92dvh] w-[min(94vw,460px)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto overscroll-contain text-soj-text",
           className,
         )}
         {...props}
@@ -33,7 +34,7 @@ export function DialogContent({ className, children, dismissible = true, ...prop
             或者以为这一层卡住了。触屏上尤其明显，那里没有 Esc 可按。 */}
         {dismissible && <DialogPrimitive.Close
           aria-label={t("common.close")}
-          className="absolute right-3 top-3 grid h-8 w-8 place-items-center rounded-soj-sm text-soj-muted transition hover:bg-soj-surface hover:text-soj-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-soj-accent"
+          className="absolute right-2 top-2 grid size-10 place-items-center rounded-soj-sm text-soj-muted transition hover:bg-soj-surface hover:text-soj-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-soj-accent sm:right-3 sm:top-3 sm:size-8"
         >
           <X aria-hidden className="h-4 w-4" />
         </DialogPrimitive.Close>}

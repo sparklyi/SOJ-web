@@ -11,9 +11,9 @@ export default function SettingsPage() {
 
   return (
     <AccountSurface page="settings">
-      <Panel className="grid gap-6 p-7" aria-label={t("auth.settings.preferences")}>
+      <Panel className="grid min-w-0 grid-cols-1 gap-5 p-4 sm:gap-6 sm:p-7" aria-label={t("auth.settings.preferences")}>
         <ThemeOptions />
-        <div className="flex items-center justify-between gap-4 border-t border-soj-line pt-6">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-soj-line pt-6">
           <h2 className="text-base font-semibold">{t("auth.settings.language")}</h2>
           <LanguageSwitcher expanded />
         </div>

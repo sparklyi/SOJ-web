@@ -58,7 +58,7 @@ export function AuditLog() {
   return (
     <PermissionGate anyOf={["audit.read"]}>
       <Panel variant="flush" aria-label={t("admin.audit.title")}>
-        <PanelHeader title={t("admin.audit.title")} description={t("admin.audit.description")} />
+        <PanelHeader title={t("admin.audit.title")} />
         <PanelBody className="p-0">
           <Suspense fallback={<p className="p-5 text-sm text-soj-muted">{t("admin.loading")}</p>}>
             <AuditView />
@@ -183,7 +183,7 @@ function AuditBoard({ initial }: { initial: FilterState }) {
           </div>
         </div>
         <div id="audit-details" hidden={!advanced}>
-          <div className="grid grid-cols-[1fr_1fr_1.55fr_auto] items-start gap-4 [&_input]:h-10">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1.55fr_auto] items-start gap-4 [&_input]:h-10">
             <Input
               name="admin-audit-object-id"
               label={t("admin.audit.objectId")}
@@ -220,7 +220,7 @@ function AuditBoard({ initial }: { initial: FilterState }) {
               </Select>
             </div>
 
-            <Button className="mt-7" type="submit" variant="secondary">
+            <Button className="sm:mt-7" type="submit" variant="secondary">
               {t("admin.filter")}
             </Button>
           </div>
@@ -233,7 +233,7 @@ function AuditBoard({ initial }: { initial: FilterState }) {
       {state.status === "error" ? <p className="p-4 text-sm text-soj-danger">{state.message}</p> : null}
       {state.status === "ready" && state.events.length === 0 ? <EmptyState title={t("admin.audit.empty")} compact /> : null}
       {state.status === "ready" && state.events.length > 0 ? (
-        <AdminTable>
+        <AdminTable layout="audit">
           <TableHead sticky>
             <TableRow>
               <TableHeaderCell>{t("admin.audit.time")}</TableHeaderCell>

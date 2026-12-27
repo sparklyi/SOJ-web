@@ -37,7 +37,7 @@ export function ProblemRow({ problem, href, t, locale, tagHref, onPreview, selec
             }}
             className="flex min-w-0 items-baseline gap-2.5 text-[15px] font-semibold transition-colors hover:text-soj-accent focus-visible:text-soj-accent"
           >
-            <span className="min-w-7 font-mono text-[13px] font-normal text-soj-faint">#{problem.id}</span>
+            <span className="min-w-7 shrink-0 font-mono text-[13px] font-normal text-soj-faint">#{problem.id}</span>
             <span className="truncate" title={problem.title}>
               {problem.title}
             </span>

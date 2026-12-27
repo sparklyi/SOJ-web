@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowLeft, Clock3, Cpu, Send } from "@/components/icons";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { LocalizedLink } from "@/components/i18n/localized-link";
 import { useAuth } from "@/components/providers/auth-provider";
@@ -30,6 +30,7 @@ export function ProblemDetailView({ problem, languages = [], returnHref = "/prob
   const { t, locale } = useI18n();
   const { status } = useAuth();
   const submitRef = useRef<ProblemSubmitHandle>(null);
+  const [showEditor, setShowEditor] = useState(false);
   const metrics = [
     { icon: Clock3, label: t("problems.time"), value: formatDuration(problem.timeLimitMs, locale) },
     { icon: Cpu, label: t("problems.memory"), value: formatMemory(problem.memoryLimitKb, locale) },
@@ -42,13 +43,14 @@ export function ProblemDetailView({ problem, languages = [], returnHref = "/prob
       return;
     }
     submitRef.current.fillStdin(text);
+    setShowEditor(true);
     toast.success(t("problems.inputFilled"), { id: "example-input" });
   }
 
   return (
     <WorkspaceFrame>
-      <header className="flex min-h-11 flex-wrap items-center justify-between gap-4">
-        <div className="flex min-w-0 flex-wrap items-center gap-4">
+      <header className="flex min-h-11 flex-wrap items-center justify-between gap-2 lg:gap-4">
+        <div className="flex min-w-0 flex-wrap items-center gap-2 lg:gap-4">
           <LocalizedLink
             href={returnHref}
             aria-label={t("problems.backToSet")}
@@ -59,22 +61,26 @@ export function ProblemDetailView({ problem, languages = [], returnHref = "/prob
           </LocalizedLink>
           <span className="font-mono text-sm text-soj-muted">#{problem.id}</span>
           <h1 className="max-w-[45ch] text-[26px] font-semibold tracking-tight wrap-anywhere">{problem.title}</h1>
-          <DifficultyLabel difficulty={problem.difficulty} t={t} />
-          {status === "authenticated" && problem.status !== "todo" && (
-            <ProblemStatus status={problem.status} label={t(problemStatusLabelKey[problem.status])} />
-          )}
+          <div className="flex flex-wrap items-center gap-3">
+            <DifficultyLabel difficulty={problem.difficulty} t={t} />
+            {status === "authenticated" && problem.status !== "todo" && (
+              <ProblemStatus status={problem.status} label={t(problemStatusLabelKey[problem.status])} />
+            )}
+          </div>
         </div>
-        <div className="flex flex-wrap items-center gap-5 text-[13px] text-soj-muted">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-soj-muted lg:gap-5">
           {metrics.map(({ icon: Icon, label, value }) => (
             <span key={label} className="inline-flex items-center gap-2 font-mono" title={label}>
               <Icon size={15} aria-hidden /><span className="sr-only">{label} </span>{value}
             </span>
           ))}
           <span className="sr-only">{t("problems.acceptance")}</span>
-          <AcceptanceMeter value={getAcceptanceRate(problem)} locale={locale} />
+          <AcceptanceMeter value={getAcceptanceRate(problem)} locale={locale} className="max-sm:[&>span:first-child]:hidden" />
         </div>
       </header>
       <WorkspaceSplit
+        showRight={showEditor}
+        onSwitch={setShowEditor}
         left={<ProblemStatement problem={problem} t={t} onUseExampleInput={loadExample} />}
         right={<ProblemSubmitPanelLoader ref={submitRef} initialLanguages={languages} problem={problem} />}
       />

@@ -17,7 +17,6 @@ export function JoinUs() {
     return (
       <div className={styles.join}>
         <LocalizedLink className={styles.trigger} href="/submissions">
-          <span className={styles.statement}>{t("home.statement")}</span>
           <span className={styles.invite}>{t("nav.account.submissions")}<ArrowRight className={styles.arrow} aria-hidden /></span>
         </LocalizedLink>
       </div>
@@ -34,7 +33,6 @@ export function JoinUs() {
             size="bare"
             className={styles.trigger}
           >
-            <span className={styles.statement}>{t("home.statement")}</span>
             <span className={styles.invite}>
               {t("home.join.display")}
               <ArrowRight className={styles.arrow} aria-hidden />

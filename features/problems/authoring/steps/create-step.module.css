@@ -5,9 +5,8 @@
   gap: 20px;
 }
 .form { display: grid; gap: 28px; padding: clamp(24px,2.5vw,44px); }
-.form header { display: grid; gap: 8px; }
 .form h2, .preview h2 { font-size: 22px; font-weight: 625; line-height: 1.36; overflow-wrap: anywhere; }
-.form p, .preview p { font-size: 14px; line-height: 1.65; color: var(--color-soj-muted); }
+.preview p { font-size: 14px; line-height: 1.65; color: var(--color-soj-muted); }
 .options { display: flex; flex-wrap: wrap; gap: 12px; }
 .options button {
   flex: 1;
@@ -56,3 +55,13 @@
 .preview dl { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; color: var(--color-soj-muted); font-size: 14px; }
 .preview dl > div { display: flex; align-items: center; gap: 7px; }
 .preview dd { font-variant-numeric: tabular-nums; }
+
+@media (max-width: 767px) {
+  .create { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .form { padding: 18px; gap: 20px; grid-template-columns: minmax(0, 1fr); }
+  .form h2 { font-size: 18px; }
+  .options { gap: 8px; }
+  .options button { flex: 1 1 150px; padding: 12px; }
+  .preview { position: static; padding: 18px; gap: 10px; }
+  .art { display: none; }
+}

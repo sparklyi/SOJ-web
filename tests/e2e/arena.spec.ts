@@ -7,7 +7,7 @@ test("arena renders live big-screen contest state", async ({ page }) => {
 
   await expect(page.getByRole("main")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Live board" })).toBeVisible();
-  await expect(page.getByText("Arena", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Presentation mode" })).toBeVisible();
   await expect(page.getByText("Freeze countdown", { exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Accepted events" })).toBeVisible();
 });

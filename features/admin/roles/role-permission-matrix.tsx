@@ -5,12 +5,14 @@ import { FormEvent, useEffect, useState } from "react";
 import { Check, Info, KeyRound, LockKeyhole, RotateCcw } from "@/components/icons";
 import { PermissionGate, roleLabel } from "@/components/auth/permission-gate";
 import { useI18n } from "@/components/providers/i18n-provider";
+import { useCompactLayout } from "@/components/layout/use-compact-layout";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { EmptyState } from "@/components/ui/empty-state";
 import { SearchField } from "@/components/ui/search-field";
 import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Panel, PanelBody, PanelHeader } from "@/components/ui/panel";
 import { AdminTable } from "@/features/admin/console/admin-table";
 import { TableCell, TableHead, TableHeaderCell, TableRow } from "@/components/ui/table";
@@ -46,6 +48,8 @@ export function RolePermissionMatrix() {
 
 function RolePermissionBoard() {
   const { t } = useI18n();
+  const narrow = useCompactLayout();
+  const [picked, setPicked] = useState<string>();
   const [state, setState] = useState<MatrixState>({ status: "loading" });
   /** Working permission sets for roles the operator has toggled, keyed by role code. */
   const [edits, setEdits] = useState<RoleEdits>(() => new Map());
@@ -140,9 +144,11 @@ function RolePermissionBoard() {
 
   const reviewing = changesOnly && edits.size > 0;
   const text = query.trim().toLowerCase();
-  const roles = state.status === "ready" ? state.matrix.roles.filter((role) =>
+  const available = state.status === "ready" ? state.matrix.roles.filter((role) =>
     reviewing ? edits.has(role.code) : scope === "all" || role.scope === scope
   ) : [];
+  const current = available.find((role) => role.code === picked) ?? available[0];
+  const roles = narrow && current ? [current] : available;
   const filtered = state.status === "ready" ? state.matrix.permissions.filter((permission) => {
     if (reviewing) {
       return roles.some((role) => edits.get(role.code)?.includes(permission.code) !== role.permissions.includes(permission.code));
@@ -151,13 +157,13 @@ function RolePermissionBoard() {
       (!text || [permission.code, permission.consumer, t(groupKey(permissionGroup(permission.code)))]
         .some((value) => value.toLowerCase().includes(text)));
   }) : [];
-  const selected = roles.find((role) => role.code === reasonRole);
+  const selected = available.find((role) => role.code === reasonRole);
   const selectedEdits = selected && edits.get(selected.code);
   const dirtyCount = edits.size;
 
   return (
     <Panel variant="flush" aria-label={t("admin.roles.title")}>
-      <PanelHeader title={t("admin.roles.title")} description={t("admin.roles.description")} />
+      <PanelHeader title={t("admin.roles.title")} />
       <PanelBody className="p-0">
         {state.status === "loading" ? <p className="p-4 text-sm text-soj-muted">{t("admin.loading")}</p> : null}
         {state.status === "error" ? <p className="p-4 text-sm text-soj-danger">{state.message}</p> : null}
@@ -165,9 +171,9 @@ function RolePermissionBoard() {
           <EmptyState icon={KeyRound} title={t("admin.roles.empty")} compact />
         ) : null}
         {state.status === "ready" && state.matrix.permissions.length > 0 && (
-          <div className="flex flex-wrap items-center gap-4 border-b border-soj-line px-6 py-4">
+          <div className="flex flex-wrap items-center gap-3 border-b border-soj-line p-3 sm:gap-4 sm:px-6 sm:py-4">
             <SearchField label={t("admin.roles.search")} value={reviewing ? "" : query} disabled={reviewing} onChange={(event) => setQuery(event.target.value)} wrapperClassName="min-w-56 flex-1" />
-            <div role="group" aria-label={t("admin.roles.scope")} className="flex gap-1 rounded-soj-md bg-soj-surface p-1">
+            <div role="group" aria-label={t("admin.roles.scope")} className="flex flex-wrap gap-1 rounded-soj-md bg-soj-surface p-1">
               {(["all", "global", "contest"] as const).map((key) => (
                 <Button
                   key={key}
@@ -181,6 +187,20 @@ function RolePermissionBoard() {
                 >{key === "all" ? t("admin.roles.allScopes") : t(scopeKey(key))}</Button>
               ))}
             </div>
+            {narrow && current && (
+              <Select value={current.code} onValueChange={setPicked}>
+                <SelectTrigger aria-label={t("roles.role")} className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {available.map((role) => (
+                    <SelectItem key={role.code} value={role.code}>
+                      {roleLabel(t, role.code, role.displayName)}{edits.has(role.code) && " •"}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
             {dirtyCount > 0 && (
               <Button variant={reviewing ? "solid" : "outline"} size="sm" aria-pressed={reviewing} onClick={() => setChangesOnly(!reviewing)}>
                 {t("admin.roles.changesOnly")}<span className="font-mono tabular-nums">{dirtyCount}</span>
@@ -193,10 +213,10 @@ function RolePermissionBoard() {
           <EmptyState title={t("admin.empty")} compact />
         )}
         {filtered.length > 0 && (
-          <AdminTable className="scroll-pt-28 [--scroll-inset:318px]">
+          <AdminTable layout="matrix" className="scroll-pt-28 [--scroll-inset:318px]">
               <TableHead sticky>
                 <TableRow>
-                  <TableHeaderCell className="sticky left-0 z-30! min-w-64 bg-soj-surface">{t("admin.roles.permission")}</TableHeaderCell>
+                  <TableHeaderCell className="sticky left-0 z-30! bg-soj-surface md:min-w-64">{t("admin.roles.permission")}</TableHeaderCell>
                   {roles.map((role) => (
                     <RoleHeader
                       key={role.code}
@@ -300,8 +320,8 @@ function GroupRows({ group, rows, roles, edits, onToggle }: GroupRowsProps) {
       {rows.map((permission) => (
         <TableRow key={permission.code}>
           <TableCell className="sticky left-0 z-[5] border-r border-soj-line bg-soj-bg-raised">
-            <span className="flex items-center gap-2 whitespace-nowrap">
-              <span className="font-mono text-xs text-soj-text">{permission.code}</span>
+            <span className="flex flex-wrap items-center gap-2 md:flex-nowrap md:whitespace-nowrap">
+              <span className="font-mono text-xs text-soj-text max-md:w-full max-md:wrap-anywhere">{permission.code}</span>
               <Badge tone={permission.scope === "contest" ? "info" : "neutral"} size="sm">
                 {t(scopeKey(permission.scope))}
               </Badge>
@@ -364,7 +384,7 @@ function RoleHeader({ role, dirty, saving, onSave, onReset }: {
   return (
     <TableHeaderCell className="min-w-[105px] px-2 align-top">
       <div className="grid justify-items-center gap-1.5">
-        <span className="whitespace-nowrap font-semibold text-soj-text">{name}</span>
+        <span className="font-semibold text-soj-text max-md:wrap-anywhere md:whitespace-nowrap">{name}</span>
         <span className="text-xs text-soj-muted">{t(scopeKey(role.scope))}</span>
         {role.locked ? (
           <span className="inline-flex h-7 items-center gap-1 text-xs text-soj-faint" title={t("admin.roles.lockedHint")}>

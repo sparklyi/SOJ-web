@@ -69,13 +69,15 @@ export function ContestRegistration({ contest, onPrivateCancel }: ContestRegistr
   }
 
   return (
-    <section aria-label={t("contests.list.access")} className="soj-panel grid grid-cols-[minmax(0,1fr)] gap-5 p-6">
+    <section aria-label={t("contests.list.access")} className="soj-panel grid grid-cols-1 gap-4 p-4 sm:gap-5 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-lg font-semibold">{t("contests.registration.access")}</h2>
         {statusPill}
       </div>
 
-      <p className="text-sm leading-6 text-soj-muted">{t(hintByStatus[contest.status])}</p>
+      {!(contest.status === "running" && contest.canSubmit) && (
+        <p className="text-sm leading-6 text-soj-muted">{t(hintByStatus[contest.status])}</p>
+      )}
 
       {state.status === "error" ? (
         <p className="text-sm text-soj-danger" role="alert">
@@ -135,8 +137,8 @@ export function ContestInviteEntry() {
           {t("contests.registration.byInvite")}
         </Button>
       </DialogTrigger>
-      <DialogContent className="p-7">
-        <DialogTitle className="flex items-center gap-3 text-xl">
+      <DialogContent className="p-5 sm:p-7">
+        <DialogTitle className="flex items-center gap-3 pr-8 text-xl">
           <KeyRound size={21} className="text-soj-accent" />
           {t("contests.registration.byInvite")}
         </DialogTitle>

@@ -126,11 +126,11 @@ function UserBoard() {
 
   return (
     <Panel variant="flush" aria-label={t("roles.title")}>
-      <PanelHeader title={t("roles.title")} description={t("roles.description")} />
+      <PanelHeader title={t("roles.title")} />
       <PanelBody className="p-0">
         <form
           onSubmit={submitFilter}
-          className="grid grid-cols-[minmax(0,1fr)_190px_auto] items-center gap-3 border-b border-soj-line px-6 py-4"
+          className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_175px_auto] items-center gap-3 border-b border-soj-line px-6 py-4"
         >
           <SearchField
             name="admin-user-keyword"

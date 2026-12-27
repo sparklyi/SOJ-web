@@ -8,8 +8,7 @@ export type AdminModule = {
   path: string;
   permission: Permission;
   labelKey: MessageKey;
-  descriptionKey: MessageKey;
-  fallback?: Pick<AdminModule, "permission" | "labelKey" | "descriptionKey">;
+  fallback?: Pick<AdminModule, "permission" | "labelKey">;
 };
 
 /**
@@ -23,25 +22,21 @@ export const adminModules: readonly AdminModule[] = [
     path: "/admin/languages",
     permission: "system.manage",
     labelKey: "admin.tab.languages",
-    descriptionKey: "admin.overview.languages",
   },
   {
     key: "problems",
     path: "/admin/problems",
     permission: "problem.manage_all",
     labelKey: "admin.tab.problems",
-    descriptionKey: "admin.overview.problems",
   },
   {
     key: "contests",
     path: "/admin/contests",
     permission: "contest.manage_all",
     labelKey: "admin.tab.contests",
-    descriptionKey: "admin.overview.contests",
     fallback: {
       permission: "contest.create",
       labelKey: "admin.contests.create",
-      descriptionKey: "manage.contests.createDescription",
     },
   },
   {
@@ -49,21 +44,18 @@ export const adminModules: readonly AdminModule[] = [
     path: "/admin/users",
     permission: "user.manage",
     labelKey: "admin.tab.users",
-    descriptionKey: "admin.overview.users",
   },
   {
     key: "roles",
     path: "/admin/roles",
     permission: "role.permission.manage",
     labelKey: "admin.tab.roles",
-    descriptionKey: "admin.overview.roles",
   },
   {
     key: "audit",
     path: "/admin/audit",
     permission: "audit.read",
     labelKey: "admin.tab.audit",
-    descriptionKey: "admin.overview.audit",
   },
 ];
 

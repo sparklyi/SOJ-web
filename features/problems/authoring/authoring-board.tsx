@@ -85,7 +85,7 @@ export function AuthoringBoard({ items, total, page, pageSize, mode, setMode }: 
         </FilterStrip>
         {paged && <span className="text-sm text-soj-muted">{t("authoring.studio.page")}</span>}
         <SearchField
-          wrapperClassName="ml-auto w-[min(320px,32%)]"
+          wrapperClassName="ml-auto w-[min(320px,32%)] max-md:order-first max-md:w-full"
           label={t(paged ? "authoring.studio.pageSearch" : "authoring.studio.search")}
           value={query}
           onChange={(event) => setQuery(event.target.value)}
@@ -185,7 +185,7 @@ export function AuthoringBoard({ items, total, page, pageSize, mode, setMode }: 
         </div>
       ) : (
         <Panel variant="flush">
-          <div className="soj-table-scroll">
+          <div className="soj-table-scroll" data-layout="records">
             <Table>
               <TableHead sticky>
                 <TableRow>

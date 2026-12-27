@@ -90,6 +90,7 @@ export const ArrowUp = glyph("Up", <path d="M12 20V4m-7 7 7-7 7 7" />);
 export const ArrowUpDown = glyph("Sort", <path d="M7.5 20V4m-4 4 4-4 4 4m5-4v16m-4-4 4 4 4-4" />);
 export const ArrowUpRight = glyph("Open", <path d="M5 19 19 5M7 5h12v12" />);
 export const CornerDownLeft = glyph("Enter", <path d="M20 5v6a3 3 0 0 1-3 3H4m5-5-5 5 5 5" />);
+export const Menu = glyph("Menu", <path d="M3 5h18M3 12h18M3 19h13" />);
 export const ChevronRight = glyph("Next", <path d="m9 5 7 7-7 7" />);
 export const ChevronLeft = glyph("Previous", <path d="m15 5-7 7 7 7" />);
 export const ChevronDown = glyph("Expand", <path d="m5 9 7 7 7-7" />);

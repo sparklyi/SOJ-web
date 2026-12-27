@@ -139,7 +139,7 @@ test("submission filters combine, reset and sort numeric data with missing value
   await page.getByRole("button", { name: "Time", exact: true }).click();
   await expect(rows.first()).toContainText("1.0 s");
   await expect(rows.last()).toContainText("—");
-  await page.getByRole("button", { name: "Accepted on this page 2" }).click();
+  await page.getByRole("button", { name: "Accepted 2" }).click();
   await expect(rows).toHaveCount(2);
   const search = page.getByRole("searchbox");
   await search.fill("Shortest");

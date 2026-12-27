@@ -52,7 +52,6 @@ export const systemMessages = {
   "home.exploreProblems": { en: "Explore problems", "zh-CN": "浏览题目" },
   // 首页的收尾标语。它由 JoinUs 使用；放在这里是因为「以算法思考，用答案证明」是这家站的态度，
   // 不属于任何一个页面段落。
-  "home.statement": { en: "Think in algorithms. Prove every answer.", "zh-CN": "以算法思考，用答案证明。" },
   "arena.present": { en: "Presentation mode", "zh-CN": "大屏模式" },
   "arena.exit": { en: "Exit presentation", "zh-CN": "退出大屏" },
   "arena.feed": { en: "Submission feed", "zh-CN": "提交动态" },
@@ -60,7 +59,6 @@ export const systemMessages = {
   "arena.all": { en: "All teams", "zh-CN": "全部队伍" },
   "arena.standings": { en: "Top teams", "zh-CN": "领先队伍" },
   "arena.startsIn": { en: "Starts in", "zh-CN": "开赛倒计时" },
-  "arena.label": { en: "Arena", "zh-CN": "赛场" },
   "arena.liveBoard": { en: "Live board", "zh-CN": "实时榜单" },
   "arena.broadcastDescription": {
     en: "{title} broadcast view for rank movement and accepted events.",
@@ -82,10 +80,6 @@ export const systemMessages = {
   "arena.latestVerdict": { en: "Latest verdict", "zh-CN": "最新评测" },
   "arena.noVerdict": { en: "No verdict yet", "zh-CN": "暂无评测" },
   "style.designSystem": { en: "Sundial design system", "zh-CN": "Sundial 设计系统" },
-  "style.description": {
-    en: "Preview the interface and copy color variables or icon components.",
-    "zh-CN": "切换明暗模式，预览全站的配色与交互。点击色块或图标即可复制到剪贴板。",
-  },
   "style.colors": { en: "Color palette", "zh-CN": "界面色板" },
   "style.icons": { en: "Icon library", "zh-CN": "图标库" },
   "style.iconSearch": { en: "Search by icon name", "zh-CN": "按英文名称搜索图标" },

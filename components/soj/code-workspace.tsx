@@ -17,6 +17,7 @@ import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
 import { EditorView } from "@codemirror/view";
 import { tags } from "@lezer/highlight";
 import type { JudgeLanguage } from "@/lib/api/types";
+import { useCompactLayout } from "@/components/layout/use-compact-layout";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { usePageCommand } from "@/components/providers/page-commands";
 import type { Translator } from "@/lib/i18n/translate";
@@ -238,6 +239,7 @@ export function CodeWorkspace({
   showStdin = true,
 }: CodeWorkspaceProps) {
   const { t } = useI18n();
+  const compact = useCompactLayout();
   const copy = useCopy();
   usePageCommand("problems.copyCode", value.sourceCode ? () => void copy(value.sourceCode) : null);
   const resetNotice = useRef<string | number | undefined>(undefined);
@@ -292,10 +294,11 @@ export function CodeWorkspace({
     const lang = languageExtension(selectedLanguage?.slug);
     return [
       ...(lang ? [lang] : []),
+      ...(compact ? [EditorView.lineWrapping] : []),
       syntaxHighlighting(sojHighlight),
       EditorView.contentAttributes.of({ "aria-label": t("problems.sourceCode"), tabindex: "0" }),
     ];
-  }, [selectedLanguage?.slug, t]);
+  }, [compact, selectedLanguage?.slug, t]);
 
   useEffect(() => () => {
     if (resetNotice.current !== undefined) toast.dismiss(resetNotice.current);
@@ -399,7 +402,7 @@ export function CodeWorkspace({
       ) : null}
       {bottomPanel}
       {actions ? (
-        <div className="flex shrink-0 flex-wrap items-center justify-end gap-3 border-t border-soj-line bg-soj-surface/45 px-4 py-3">{actions}</div>
+        <div className="soj-code-actions flex shrink-0 flex-wrap items-center justify-end gap-3 border-t border-soj-line bg-soj-surface/45 px-4 py-3">{actions}</div>
       ) : null}
     </section>
   );

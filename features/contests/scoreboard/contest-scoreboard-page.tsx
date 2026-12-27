@@ -96,7 +96,7 @@ export function ContestScoreboardPage({ contest, scoreboard, initialId }: Contes
         </div>
       )}
       <div className={styles.layout} data-compare={Boolean(left && !full)}>
-        <div className="grid min-w-0 content-start gap-5">
+        <div className="grid min-w-0 grid-cols-1 content-start gap-5">
           <Panel variant="flush">
             <div className={styles.toolbar}>
               <FilterStrip
@@ -118,7 +118,7 @@ export function ContestScoreboardPage({ contest, scoreboard, initialId }: Contes
               </FilterStrip>
               <SearchField
                 label={t("contests.scoreboard.search")}
-                wrapperClassName="ml-auto min-w-40 max-w-[268px] flex-1"
+                wrapperClassName="ml-auto min-w-40 flex-1 sm:max-w-[268px]"
                 value={search}
                 onChange={(event) => {
                   setSearch(event.target.value);

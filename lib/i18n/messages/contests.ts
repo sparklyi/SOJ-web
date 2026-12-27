@@ -152,16 +152,16 @@ export const contestMessages = {
     "zh-CN": "报名后可在比赛开始时提交解答。",
   },
   "contests.registration.hint.running": {
-    en: "Submissions are accepted for registered participants while the contest is live.",
-    "zh-CN": "比赛进行期间，已报名参赛者可以提交。",
+    en: "Register to submit solutions.",
+    "zh-CN": "报名后即可提交。",
   },
   "contests.registration.hint.frozen": {
     en: "Submissions remain open for registered participants, but public ranks are frozen.",
     "zh-CN": "已报名参赛者仍可提交，但公开排名已冻结。",
   },
   "contests.registration.hint.ended": {
-    en: "The contest has ended. The contest workspace is closed.",
-    "zh-CN": "比赛已结束，比赛答题工作区已关闭。",
+    en: "Submissions are closed.",
+    "zh-CN": "提交已截止。",
   },
   "contests.registration.hint.draft": { en: "This contest has not been published.", "zh-CN": "本场比赛尚未发布。" },
   "contests.registration.open": { en: "Registration open", "zh-CN": "报名开放" },

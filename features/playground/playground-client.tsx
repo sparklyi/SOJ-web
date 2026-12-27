@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { LockKeyhole, Play, SquareTerminal, Terminal } from "@/components/icons";
+import { useCompactLayout } from "@/components/layout/use-compact-layout";
 import { WorkspaceFrame } from "@/components/soj/workspace-frame";
 import { WorkspaceSplit } from "@/components/soj/workspace-split";
 import { ShortcutModifier } from "@/components/ui/shortcut-modifier";
@@ -45,11 +46,13 @@ export function PlaygroundClient() {
   const { t } = useI18n();
   const hasSession = useBrowserSessionAvailable();
   const needsSession = !hasSession;
+  const compact = useCompactLayout();
 
   const [languages, setLanguages] = useState<JudgeLanguage[]>([]);
   const [catalogState, setCatalogState] = useState<CatalogState>("loading");
   const [catalogMessage, setCatalogMessage] = useState("");
   const [edited, setEdited] = useState<WorkspaceValue | null>(null);
+  const [showIO, setShowIO] = useState(false);
   const { state: runState, run, continuePolling } = useRun();
 
   useEffect(() => {
@@ -138,6 +141,7 @@ export function PlaygroundClient() {
 
   const handleRun = useCallback(() => {
     if (!canRun || !workspace || !languageId) return;
+    setShowIO(true);
     void run({
       languageId,
       sourceCode: workspace.sourceCode,
@@ -156,26 +160,30 @@ export function PlaygroundClient() {
 
   return (
     <WorkspaceFrame onKeyDownCapture={runShortcut(handleRun)}>
-      <header className="flex min-h-11 items-center justify-between">
+      <header className="flex min-h-11 flex-wrap items-center justify-between gap-2">
         <h1 className="flex items-center gap-3 text-[28px] font-semibold tracking-tight">
           <SquareTerminal size={26} className="text-soj-accent" />{t("playground.title")}
         </h1>
         <div className="flex items-center gap-3">
           {!needsSession && (
-            <kbd className="font-mono text-xs text-soj-muted">
+            <kbd className="hidden font-mono text-xs text-soj-muted sm:inline">
               <ShortcutModifier /> + Enter
             </kbd>
           )}
-          <Button
-            type="button"
-            disabled={!canRun}
-            loading={isRunning}
-            onClick={handleRun}
-            aria-keyshortcuts="Control+Enter Meta+Enter"
-          >
-            {!isRunning && <Play size={15} aria-hidden />}
-            {needsSession ? t("playground.signInToRun") : isRunning ? t("playground.running") : t("playground.runAction")}
-          </Button>
+          {needsSession && compact ? (
+            <SignInLink className={buttonVariants()}>{t("problems.signIn")}</SignInLink>
+          ) : (
+            <Button
+              type="button"
+              disabled={!canRun}
+              loading={isRunning}
+              onClick={handleRun}
+              aria-keyshortcuts="Control+Enter Meta+Enter"
+            >
+              {!isRunning && <Play size={15} aria-hidden />}
+              {needsSession ? t("playground.signInToRun") : isRunning ? t("playground.running") : t("playground.runAction")}
+            </Button>
+          )}
         </div>
       </header>
       {catalogNotice ? (
@@ -188,6 +196,9 @@ export function PlaygroundClient() {
         )
       ) : workspace && (
         <WorkspaceSplit
+          playground
+          showRight={showIO}
+          onSwitch={setShowIO}
           leftSize="67%"
           left={
             <CodeWorkspace
@@ -221,7 +232,6 @@ export function PlaygroundClient() {
                       compact
                       icon={LockKeyhole}
                       title={t("playground.signInToRun")}
-                      description={t("playground.signInHint")}
                       action={
                         <SignInLink className={buttonVariants({ variant: "secondary", size: "sm" })}>
                           {t("problems.signIn")}

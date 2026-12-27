@@ -268,8 +268,8 @@ export function SubmissionDetail({ submission }: SubmissionDetailProps) {
   const problemPath = submission.contestId ? `/contests/${submission.contestId}` : `/problems/${submission.problemId}`;
   return (
     <div className="grid min-w-0 grid-cols-1 gap-6">
-      <header className="grid gap-4">
-        <div className="flex items-center justify-between gap-4 text-sm text-soj-muted">
+      <header className="grid grid-cols-1 gap-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-soj-muted sm:gap-4">
           <LocalizedLink href="/submissions" className="inline-flex items-center gap-2 hover:text-soj-accent">
             <ArrowLeft size={16} aria-hidden />
             {t("submissions.action.backToList")}
@@ -277,12 +277,12 @@ export function SubmissionDetail({ submission }: SubmissionDetailProps) {
           <time dateTime={submission.submittedAt}>{formatSubmittedAt(submission.submittedAt, locale)}</time>
         </div>
         <div className="flex flex-wrap items-center gap-5">
-          <h1 className="text-[32px] font-semibold leading-tight tracking-tight">
+          <h1 className="text-[32px] font-semibold leading-tight tracking-tight wrap-anywhere">
             {t("submissions.detail.title", { id: submission.id })}
           </h1>
           <LocalizedLink
             href={problemPath}
-            className="inline-flex items-center gap-2 border-l border-soj-line-strong pl-5 text-sm font-medium text-soj-accent hover:underline"
+            className="inline-flex min-w-0 items-center gap-2 border-soj-line-strong wrap-anywhere sm:border-l sm:pl-5 text-sm font-medium text-soj-accent hover:underline"
           >
             P{submission.problemId} · {submission.problemTitle}
             <ArrowUpRight size={15} aria-hidden />
@@ -290,14 +290,14 @@ export function SubmissionDetail({ submission }: SubmissionDetailProps) {
         </div>
       </header>
 
-      <div className="grid grid-cols-[minmax(310px,31%)_minmax(0,1fr)] items-start gap-5">
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(310px,31%)_minmax(0,1fr)] lg:gap-5">
         <aside className="grid min-w-0 grid-cols-1 gap-5">
-          <Panel className="p-6">
+          <Panel className="p-4 sm:p-6">
             <Outcome submission={submission} />
           </Panel>
           {submission.contestId && <SubmissionImpact submission={submission} />}
           {submission.adminDiagnostics && (
-            <Panel aria-label={t("submissions.detail.diagnostics")} className="grid min-w-0 gap-4 p-6">
+            <Panel aria-label={t("submissions.detail.diagnostics")} className="grid min-w-0 gap-4 p-4 sm:p-6">
               <h2 className="text-lg font-semibold">{t("submissions.detail.diagnostics")}</h2>
               <MetricFeed items={diagnosticItems(submission, t, locale)} className="border-0 shadow-none wrap-anywhere" />
               {submission.adminDiagnostics.compileOutput &&
@@ -309,7 +309,7 @@ export function SubmissionDetail({ submission }: SubmissionDetailProps) {
         </aside>
         <div className="grid min-w-0 grid-cols-1 gap-5">
           {submission.result?.compileOutput && (
-            <Panel className="grid min-w-0 grid-cols-1 gap-4 p-6">
+            <Panel className="grid min-w-0 grid-cols-1 gap-4 p-4 sm:p-6">
               <h2 className="text-lg font-semibold">{t("submissions.detail.compile")}</h2>
               <pre className="max-h-72 overflow-auto rounded-soj-md bg-soj-surface p-4 text-sm leading-6">
                 {submission.result.compileOutput}
@@ -317,7 +317,7 @@ export function SubmissionDetail({ submission }: SubmissionDetailProps) {
             </Panel>
           )}
 
-          <Panel className="p-6">
+          <Panel className="p-4 sm:p-6">
             <Evidence submission={submission} />
           </Panel>
           <SubmissionSourcePanel key={submission.id} submissionId={submission.id} />
@@ -332,7 +332,7 @@ export function SubmissionSourcePanel({ submissionId }: { submissionId: number }
   const state = useAuthedData(() => createBrowserApiClient().submissions.source(submissionId));
 
   return (
-    <Panel aria-label={t("submissions.detail.source")} className="grid min-w-0 grid-cols-1 gap-4 p-6">
+    <Panel aria-label={t("submissions.detail.source")} className="grid min-w-0 grid-cols-1 gap-4 p-4 sm:p-6">
       <div className="flex items-center justify-between gap-3">
         <h2 className="flex items-center gap-2.5 text-lg font-semibold">
           <CodeXml size={19} className="text-soj-accent" aria-hidden />

@@ -89,3 +89,24 @@
   .layout[data-compare="true"] { grid-template-columns: minmax(0,1fr); }
   .side { position: static; }
 }
+
+@media (max-width: 639px) {
+  .toolbar, .filter, .legend, .problems { padding: 12px; }
+  .toolbar [role="group"] { width: 100%; justify-content: space-between; gap: 2px; }
+  .toolbar [role="group"] button { font-size: 13px; padding-inline: 6px; gap: 5px; min-height: 40px; }
+  .update { text-align: left; }
+  .scroll { scroll-padding-left: 164px; }
+  .table { --rank: 40px; }
+  .table :is(th,td) { padding: 8px 4px; font-size: 12px; }
+  .table :is(th,td):nth-child(2) { min-width: 110px; border-right: 1px solid var(--color-soj-line); }
+  .table th:nth-child(2) { padding-inline-start: 38px; }
+  .table tbody td { height: 56px; }
+  .handle { gap: 0; }
+  .handle button:first-child { width: 34px; height: 40px; }
+  .handle button:last-child { max-width: min(22vw, 105px); min-height: 40px; font-size: 14px; }
+  .rank { font-size: 14px; }
+  .result { min-width: 54px; padding-inline: 4px; }
+}
+@media (max-width: 359px) {
+  .toolbar [role="group"] svg { display: none; }
+}

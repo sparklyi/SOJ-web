@@ -111,6 +111,16 @@
 
 .soj-app { isolation: isolate; }
 
+@media (max-width: 959px) {
+  :root {
+    --soj-nav-height: 58px;
+    --soj-gutter: clamp(12px, 4vw, 24px);
+  }
+  .soj-app > main.soj-container { padding-block: 18px 24px; }
+  .soj-app > footer { padding-bottom: env(safe-area-inset-bottom); }
+  input:not([type="checkbox"], [type="radio"]), textarea { font-size: 16px; }
+}
+
 h1:not([id="sundial-title"], [data-rail-title]) {
   font-family: var(--font-soj-brand), var(--font-sans);
   font-size: clamp(23px, 2.1vw, 32px);
@@ -182,6 +192,37 @@ button:disabled { cursor: not-allowed; }
   max-height: max(358px, calc(100dvh - var(--soj-nav-height) - var(--scroll-inset, 268px)));
   overflow: auto;
   scroll-padding-top: 46px;
+}
+
+@media (max-width: 767px) {
+  .soj-table-scroll:is([data-layout="records"], [data-layout="audit"]) { max-height: none; }
+  .soj-table-scroll:is([data-layout="records"], [data-layout="audit"]) thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .soj-table-scroll:is([data-layout="records"], [data-layout="audit"]) :is(table, tbody) { display: block; }
+  .soj-table-scroll:is([data-layout="records"], [data-layout="audit"]) tbody tr {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    height: auto;
+    gap: 10px 14px;
+    padding: 16px;
+  }
+  .soj-table-scroll:is([data-layout="records"], [data-layout="audit"]) td {
+    padding: 0;
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+  .soj-table-scroll[data-layout="records"] td:first-child,
+  .soj-table-scroll[data-layout="records"] td:last-child,
+  .soj-table-scroll[data-layout="audit"] td:nth-child(3),
+  .soj-table-scroll[data-layout="audit"] td:last-child { flex-basis: 100%; }
+  .soj-table-scroll[data-layout="records"] td:last-child > div { flex-wrap: wrap; }
 }
 
 .soj-display {
@@ -301,13 +342,62 @@ button:disabled { cursor: not-allowed; }
 .soj-work-area[data-expanded="true"] .soj-code-editor .cm-scroller {
   font-size: 16px;
 }
+.soj-work-switch { display: none; }
+.soj-work-split { min-height: 505px; }
+@media (max-width: 959px) {
+  .soj-work-area {
+    height: auto;
+    min-height: calc(100dvh - var(--soj-nav-height) - 36px);
+    gap: 12px;
+  }
+  .soj-work-area[data-expanded="true"] { height: auto; min-height: 100dvh; padding: 12px; gap: 10px; }
+  .soj-work-split {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
+    min-height: 380px;
+    gap: 12px;
+  }
+  .soj-work-switch {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px;
+    border-radius: var(--radius-soj-lg);
+    background: var(--color-soj-surface-2);
+    padding: 4px;
+  }
+  .soj-work-switch button { padding-inline: 4px; }
+  .soj-work-switch [aria-pressed="true"] {
+    color: var(--color-soj-text);
+    background: var(--color-soj-bg-raised);
+    box-shadow: var(--soj-shadow-panel);
+  }
+  /* Keep both panes mounted at full width so switching preserves the draft, undo and scroll position. */
+  .soj-work-split [data-group] { position: relative; }
+  .soj-work-split [data-separator], .soj-work-split [data-idle="true"] { display: none; }
+  .soj-work-split [data-panel] { position: absolute; inset: 0; }
+  .soj-work-split[data-pane="left"] [data-panel]:last-child,
+  .soj-work-split[data-pane="right"] [data-panel]:first-child { visibility: hidden; }
+}
 .soj-code-panel { container-type: inline-size; }
 .soj-editor-tools { flex-shrink: 0; }
+@container (width < 520px) {
+  .soj-code-actions > a { width: 100%; }
+  .soj-code-actions > a ~ button { display: none; }
+}
 @container (width < 465px) {
   .soj-editor-tools h2 span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .soj-editor-tools { padding-inline: 10px; }
   .soj-run-hint, .soj-code-panel [role="tab"] svg { display: none; }
   .soj-code-panel [role="tab"] { padding-inline: 5px; }
+}
+@container (width < 390px) {
+  .soj-editor-tools h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .soj-editor-tools > div { width: 100%; min-width: 0; }
+  .soj-editor-tools [role="combobox"] { min-width: 0; flex: 1; }
+  .soj-editor-tools [role="combobox"] > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .soj-code-actions { padding: 10px; gap: 8px; }
+  .soj-code-actions > button { flex: 1; padding-inline: 6px; }
 }
 /* CodeMirror sizes its editor against the containing element. */
 .soj-code-editor-fill {
@@ -337,6 +427,11 @@ button:disabled { cursor: not-allowed; }
 
 .soj-code-editor .cm-line { padding-inline: 14px; }
 .soj-code-editor .cm-lineNumbers .cm-gutterElement { min-width: 44px; padding-inline: 12px; }
+@media (max-width: 767px) {
+  .soj-code-editor .cm-lineNumbers .cm-gutterElement { min-width: 30px; padding-inline: 7px; }
+  .soj-code-editor .cm-line { padding-inline: 8px; }
+  .soj-code-editor .cm-scroller { font-size: 16px; }
+}
 
 .soj-code-editor .cm-gutters {
   border-right: 1px solid var(--color-soj-line);
