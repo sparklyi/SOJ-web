@@ -25,10 +25,11 @@ test("problem detail is public and renders statement and submit rail", async ({ 
   await expect(page.getByRole("article").getByRole("heading", { name: "Output" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Examples" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Constraints" })).toBeVisible();
-  // 提交侧栏对匿名访客也在，但两个动作是禁用的、转成登录引导。
+  // 访客可以编辑，在登录前不能测试或提交。
   await expect(page.getByRole("heading", { name: "Code workspace" })).toBeVisible();
   await expect(page.getByRole("textbox", { name: "Custom input", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Reset to default code" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Sign in to run" })).toBeDisabled();
-  await expect(page.getByRole("button", { name: "Sign in to submit" })).toBeDisabled();
+  await expect(page.getByRole("link", { name: "Sign in", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Run test" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Submit", exact: true })).toBeDisabled();
 });

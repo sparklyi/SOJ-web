@@ -30,7 +30,7 @@ export function LanguageAdmin() {
   return (
     <PermissionGate anyOf={["system.manage"]}>
       <Panel variant="flush" aria-label={t("admin.languages.title")}>
-        <PanelHeader title={t("admin.languages.title")} description={t("admin.languages.description")} />
+        <PanelHeader title={t("admin.languages.title")} />
         <PanelBody className="p-0">
           <LanguageTable />
         </PanelBody>

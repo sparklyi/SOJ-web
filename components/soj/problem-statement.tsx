@@ -51,7 +51,7 @@ export function ProblemStatement({
           </Button>
         )}
       </div>
-      <section className="px-6 py-5">
+      <section className="px-4 py-4 sm:px-6 sm:py-5">
         <MathText text={problem.content} className="max-w-[72ch] text-soj-text [&_h2]:mt-2 [&_h3]:mt-2" />
         {problem.source && (
           <p className="mt-4 break-words text-[13px] text-soj-muted">
@@ -60,7 +60,7 @@ export function ProblemStatement({
         )}
       </section>
       {problem.samples.length > 0 && (
-        <section ref={examples} tabIndex={-1} className="border-t border-soj-line px-6 py-5 outline-none">
+        <section ref={examples} tabIndex={-1} className="border-t border-soj-line px-4 py-4 outline-none sm:px-6 sm:py-5">
           <Tabs key={problem.id} defaultValue="0">
             {/* Keep arrow keys local to the examples inside the preview drawer. */}
             <div className="flex flex-wrap items-center gap-3">
@@ -111,7 +111,7 @@ function ExampleBlock({
 }) {
   return (
     <figure className="soj-well overflow-hidden">
-      <figcaption className="flex items-center justify-between gap-3 border-b border-soj-line bg-soj-surface/40 px-3 py-1.5">
+      <figcaption className="flex flex-wrap items-center justify-between gap-2 border-b border-soj-line bg-soj-surface/40 px-3 py-1.5">
         <span className="text-[13px] font-medium text-soj-muted">{t("problems.example", { number: index + 1 })}</span>
         <span className="flex items-center gap-1">
           {onUseInput && (

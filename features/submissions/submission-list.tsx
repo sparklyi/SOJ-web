@@ -170,7 +170,7 @@ export function SubmissionList({ submissions, paging, split = false }: Submissio
           onChange={(event) => problem?.setFilterValue(event.target.value || undefined)}
         />
         <Select value={activeVerdict} onValueChange={(next) => verdict?.setFilterValue(next === "all" ? undefined : next)}>
-          <SelectTrigger aria-label={t("submissions.list.verdict")} className="w-56">
+          <SelectTrigger aria-label={t("submissions.list.verdict")} className="w-full sm:w-56">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -183,12 +183,12 @@ export function SubmissionList({ submissions, paging, split = false }: Submissio
             ))}
           </SelectContent>
         </Select>
-        <div className="ml-auto flex items-center gap-2">
+        <div className="ml-auto flex max-w-full flex-wrap items-center gap-2 max-sm:w-full">
           {counts.map(({ filter, label, icon: Icon, count }) => (
             <Button
               key={filter}
               type="button"
-              className="aria-pressed:bg-soj-surface aria-pressed:text-soj-text"
+              className="max-sm:flex-1 max-sm:px-2 aria-pressed:bg-soj-surface aria-pressed:text-soj-text"
               variant="ghost"
               aria-pressed={activeVerdict === filter}
               onClick={() => verdict?.setFilterValue(activeVerdict === filter ? undefined : filter)}
@@ -212,7 +212,7 @@ export function SubmissionList({ submissions, paging, split = false }: Submissio
       >
         {(selected, select) => (
           <>
-            <Table aria-label={t("submissions.list.ariaLabel")}>
+            <Table data-submissions aria-label={t("submissions.list.ariaLabel")}>
               <TableHead sticky>
                 {table.getHeaderGroups().map((group) => (
                   <tr key={group.id}>
@@ -222,6 +222,7 @@ export function SubmissionList({ submissions, paging, split = false }: Submissio
                       return (
                         <TableHeaderCell
                           key={header.id}
+                          data-field={header.column.id}
                           className={cn(
                             "whitespace-nowrap first:pl-6 last:pr-6",
                             numeric.has(header.column.id) && "text-right",
@@ -254,6 +255,7 @@ export function SubmissionList({ submissions, paging, split = false }: Submissio
                     {row.getAllCells().map((cell) => (
                       <TableCell
                         key={cell.id}
+                        data-field={cell.column.id}
                         className={cn(
                           "first:pl-6 last:pr-6",
                           numeric.has(cell.column.id) && "text-right font-mono text-[13px] whitespace-nowrap text-soj-muted",

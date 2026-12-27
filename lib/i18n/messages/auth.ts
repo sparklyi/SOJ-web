@@ -7,30 +7,14 @@ export const authMessages = {
   "auth.expired.leave": { en: "Discard edits and sign out", "zh-CN": "放弃编辑并退出" },
   "auth.login.eyebrow": { en: "Account access", "zh-CN": "账户访问" },
   "auth.login.title": { en: "Login", "zh-CN": "登录" },
-  "auth.login.description": {
-    en: "Continue practicing and review your submissions.",
-    "zh-CN": "登录 Sundial，继续练习或查看提交记录。",
-  },
   "auth.login.meta": { en: "Session", "zh-CN": "会话" },
 
   "auth.register.eyebrow": { en: "Create account", "zh-CN": "创建账户" },
   "auth.register.title": { en: "Register", "zh-CN": "注册" },
-  "auth.register.description": {
-    en: "Create an account to submit solutions and enter contests.",
-    "zh-CN": "创建 Sundial 账户，提交解答、参加比赛。",
-  },
   "auth.register.meta": { en: "Onboarding", "zh-CN": "入门" },
 
   "auth.form.loginTitle": { en: "Login", "zh-CN": "登录" },
   "auth.form.registerTitle": { en: "Create account", "zh-CN": "创建账户" },
-  "auth.form.loginDescription": {
-    en: "Use your Sundial account to continue.",
-    "zh-CN": "使用 Sundial 账户继续。",
-  },
-  "auth.form.registerDescription": {
-    en: "Submit your solutions and participate in contests.",
-    "zh-CN": "注册后即可提交解答、参加比赛。",
-  },
   "auth.form.email": { en: "Email", "zh-CN": "邮箱" },
   "auth.form.username": { en: "Username", "zh-CN": "用户名" },
   "auth.form.reveal": { en: "Show characters", "zh-CN": "显示密码" },
@@ -88,7 +72,6 @@ export const authMessages = {
   "auth.me.role": { en: "Role", "zh-CN": "角色" },
   "auth.me.progress": { en: "Progress", "zh-CN": "练习进度" },
   "auth.me.progressScope": { en: "Your latest {count} of {total} submissions, including contests.", "zh-CN": "共 {total} 次提交，统计最近 {count} 次，含比赛。" },
-  "auth.me.allActivity": { en: "All your submissions, including contests.", "zh-CN": "统计你的全部提交，含比赛。" },
   "auth.me.submissions": { en: "Submissions", "zh-CN": "提交次数" },
   "auth.me.accepted": { en: "Accepted", "zh-CN": "通过" },
   "auth.me.failed": { en: "Not accepted", "zh-CN": "未通过" },
@@ -129,7 +112,6 @@ export const authMessages = {
   },
   "auth.settings.preferences": { en: "Preferences", "zh-CN": "偏好设置" },
   "auth.settings.appearance": { en: "Appearance", "zh-CN": "外观" },
-  "auth.settings.preferenceScope": { en: "Your theme applies to all pages in this browser.", "zh-CN": "主题选择保存在当前浏览器，对全站生效。" },
   "auth.settings.light": { en: "Light", "zh-CN": "浅色" },
   "auth.settings.dark": { en: "Dark", "zh-CN": "深色" },
   "auth.settings.system": { en: "System", "zh-CN": "跟随系统" },

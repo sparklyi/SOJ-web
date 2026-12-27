@@ -50,7 +50,7 @@ export function ProblemList({
         preview={(problem) => <ProblemInspector problem={problem} filter={filter} />}
       >
         {(selected, select) => (
-          <Table aria-label={t("problems.pageTitle")} className="table-fixed">
+          <Table data-problems aria-label={t("problems.pageTitle")} className="table-fixed">
             <TableHead sticky>
               <TableRow>
                 <TableHeaderCell className="pl-6">{t("problems.table.problem")}</TableHeaderCell>

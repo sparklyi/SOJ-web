@@ -86,7 +86,6 @@ export const authoringMessages = {
   /* ① 建题 */
   "authoring.create.heading": { en: "Create the problem", "zh-CN": "创建题目" },
   "authoring.createProblem": { en: "Create problem", "zh-CN": "创建题目" },
-  "authoring.create.description": { en: "Give it a title; the remaining settings can keep their defaults.", "zh-CN": "先给题目一个标题，其余设置可沿用默认值。" },
   "authoring.unsaved": { en: "Unsaved", "zh-CN": "未保存" },
   "authoring.backToDraft": { en: "Return to draft", "zh-CN": "返回草稿" },
   "authoring.unsavedHint": { en: "You have unsaved edits. Validation and review use the last saved statement.", "zh-CN": "题面有未保存的修改。校验和提审使用上次保存的版本。" },

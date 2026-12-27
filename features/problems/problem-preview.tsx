@@ -138,7 +138,7 @@ export function ProblemPreview({ problems, initialIndex, filter, trigger, onClos
           >
             <ChevronRight size={17} />
           </Button>
-          <span className="ml-2 text-xs text-soj-muted">{t("problems.browseHint")}</span>
+          <span className="ml-2 hidden text-xs text-soj-muted sm:inline">{t("problems.browseHint")}</span>
           <LocalizedLink
             href={problemHref(filter, current.id)}
             className={buttonVariants({ className: "ml-auto" })}

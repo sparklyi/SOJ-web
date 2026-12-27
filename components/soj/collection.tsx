@@ -3,6 +3,7 @@
 import { useRef, useState, type ReactNode } from "react";
 import { ChevronDown, ChevronRight, type GlyphIcon } from "@/components/icons";
 import { useI18n } from "@/components/providers/i18n-provider";
+import { useCompactLayout } from "@/components/layout/use-compact-layout";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/ui/cn";
 import styles from "./collection.module.css";
@@ -17,7 +18,7 @@ export function CollectionTitle({
   count: ReactNode;
 }) {
   return (
-    <div className="flex items-center gap-3">
+    <div className="flex min-w-0 items-center gap-2 sm:gap-3">
       <span className={styles.symbol}>
         <Icon size={23} />
       </span>
@@ -89,7 +90,8 @@ export function Collection<T extends Item>({
     0,
     items.findIndex((item) => item.id === selected),
   );
-  const item = split ? items[index] : undefined;
+  const compact = useCompactLayout();
+  const item = split && !compact ? items[index] : undefined;
 
   function move(delta: number) {
     const target = items[index + delta];

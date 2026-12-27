@@ -8,7 +8,7 @@ export async function SiteFooter() {
 
   return (
     <footer className="border-t border-soj-line/80" aria-label={t("footer.label")}>
-      <div className="soj-container flex flex-wrap items-center justify-between gap-4 py-5 text-[13px] text-soj-muted">
+      <div className="soj-container flex flex-col items-center justify-between gap-3 py-4 text-[13px] text-soj-muted sm:flex-row sm:gap-4 sm:py-5">
         <p>{t("footer.copyright", { year: new Date().getFullYear() })}</p>
         <div className="flex items-center gap-6">
           <a className="inline-flex items-center gap-2 hover:text-soj-accent" href={repository} rel="noreferrer" target="_blank">

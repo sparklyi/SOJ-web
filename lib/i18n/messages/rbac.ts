@@ -17,10 +17,6 @@ export const rbacMessages = {
   "nav.contestRejudge": { en: "Rejudge contest", "zh-CN": "重测本场比赛" },
 
   "review.title": { en: "Problem review", "zh-CN": "题目审核" },
-  "review.description": {
-    en: "Approve problems waiting in the review queue or send them back to the author with a reason.",
-    "zh-CN": "阅读题面与样例，核对修改记录，再决定发布或退回。",
-  },
   "review.queue": { en: "Review queue", "zh-CN": "审核队列" },
   "review.queueEmpty": { en: "No problems are waiting for review.", "zh-CN": "当前没有等待审核的题目。" },
   "review.selectPrompt": { en: "Select a problem from the queue to review it.", "zh-CN": "从队列中选择一道题目开始审核。" },
@@ -42,15 +38,7 @@ export const rbacMessages = {
   "review.selfReviewBlocked": { en: "You cannot review a problem you own.", "zh-CN": "不能审核自己拥有的题目。" },
 
   "rejudge.title": { en: "Rejudge batches", "zh-CN": "重测批次" },
-  "rejudge.description": {
-    en: "Rejudge eligible practice submissions for one problem or entries from a finished contest.",
-    "zh-CN": "重测已完成评测的练习提交，或为已结束的比赛发起重测。",
-  },
   "rejudge.batches": { en: "Batches", "zh-CN": "批次" },
-  "rejudge.contestDescription": {
-    en: "Re-run judging for every submission of this contest. Only judges and managers of the contest can create batches here.",
-    "zh-CN": "对这场比赛的提交重新评测。只有本场比赛的裁判或管理员可以在此发起重测。",
-  },
   "rejudge.batchesEmpty": { en: "No rejudge batches yet.", "zh-CN": "暂无重测批次。" },
   "rejudge.detailDenied": { en: "You do not have permission to view or cancel this batch.", "zh-CN": "你没有查看或取消该批次的权限。" },
   "rejudge.detailFailed": { en: "Could not load batch details.", "zh-CN": "无法加载批次详情。" },
@@ -82,15 +70,7 @@ export const rbacMessages = {
   "rejudge.updated": { en: "Updated", "zh-CN": "更新时间" },
 
   "roles.title": { en: "User management", "zh-CN": "用户管理" },
-  "roles.description": {
-    en: "Edit user profiles, enable or disable accounts, and manage global roles. Role changes require a reason.",
-    "zh-CN": "编辑用户资料、停用或启用账号，并管理全局角色。角色变更必须填写原因。",
-  },
   "roles.contestTitle": { en: "Contest role assignments", "zh-CN": "赛事角色分配" },
-  "roles.contestDescription": {
-    en: "Contest roles only apply inside one contest and are granted by the contest owner, a contest manager, an admin, or root.",
-    "zh-CN": "赛事角色只在单场比赛内生效，由赛事所有者、赛事管理员、admin 或 root 授予。",
-  },
   "roles.users": { en: "Users", "zh-CN": "用户" },
   "roles.search": { en: "Search", "zh-CN": "检索" },
   "roles.allStatuses": { en: "All statuses", "zh-CN": "全部状态" },

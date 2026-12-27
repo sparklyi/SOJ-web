@@ -2,10 +2,6 @@ import type { MessageCatalog } from "../types";
 
 export const homeMessages = {
   "home.plinth.category": { en: "Online Judge", "zh-CN": "在线评测平台" },
-  "home.plinth.lead": {
-    en: "Practice algorithms, test your code and compete in programming contests.",
-    "zh-CN": "练习算法，在线调试代码，参加编程竞赛。",
-  },
   "home.playground": { en: "Open playground", "zh-CN": "打开练习场" },
   "home.localTime": { en: "Local time", "zh-CN": "本地时间" },
   "home.switchUTC": { en: "Show UTC", "zh-CN": "显示世界协调时（UTC）" },

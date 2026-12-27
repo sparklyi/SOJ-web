@@ -46,8 +46,8 @@ export function CommandLaunch({ className }: { className?: string }) {
       }}
     >
       <Search size={20} aria-hidden />
-      {t("command.placeholder")}
-      <kbd>
+      <span className="truncate">{t("command.placeholder")}</span>
+      <kbd className="max-sm:hidden">
         <ShortcutModifier /> K
       </kbd>
     </Button>

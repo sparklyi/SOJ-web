@@ -81,16 +81,16 @@ function HistoryTable({ initial }: { initial: Result }) {
 
   return (
     <div className="grid min-w-0 grid-cols-1 gap-5">
-      <header className="flex items-center justify-between gap-4">
+      <header className="flex flex-wrap items-center justify-between gap-2 sm:gap-4">
         <CollectionTitle icon={History} count={<NumberFlow value={result.total} locales={locale} />}>
           {t("submissions.page.title")}
         </CollectionTitle>
-        <div className="ml-auto">
+        <div className="ml-auto max-[959px]:hidden">
           <ViewSwitch split={split} onChange={setSplit} />
         </div>
-        <Button type="button" variant="outline" onClick={() => load(page)} loading={pending}>
+        <Button type="button" variant="outline" onClick={() => load(page)} loading={pending} className="max-sm:size-10 max-sm:p-0">
           {!pending && <RefreshCw size={15} aria-hidden />}
-          {t("common.refresh")}
+          <span className="max-sm:sr-only">{t("common.refresh")}</span>
         </Button>
       </header>
       <div aria-busy={pending} className={pending ? "pointer-events-none opacity-70" : undefined}>

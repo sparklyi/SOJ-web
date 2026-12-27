@@ -20,12 +20,12 @@ function ContestSpotlight({ contest }: { contest: ContestSummary }) {
   const live = contest.status === "running" || contest.status === "frozen";
   return (
     <section aria-label={t("contests.list.featured")} className={`soj-panel ${styles.spotlight}`}>
-      <div className="relative z-10 grid min-w-0 content-center justify-items-start">
+      <div className="relative z-10 grid min-w-0 grid-cols-1 content-center justify-items-start">
         <div className="flex flex-wrap items-center gap-4">
           <ContestState status={contest.status} t={t} />
           {live && <ContestClock label={t("contests.endsIn")} until={contest.endsAt} />}
         </div>
-        <h1 className="mt-4 break-words text-[clamp(32px,3.1vw,48px)] font-semibold leading-tight tracking-[-0.04em]">
+        <h1 className="mt-4 wrap-anywhere text-[clamp(32px,3.1vw,48px)] font-semibold leading-tight tracking-[-0.04em]">
           {contest.title}
         </h1>
         <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-soj-muted">
@@ -43,7 +43,7 @@ function ContestSpotlight({ contest }: { contest: ContestSummary }) {
             {t("contests.list.problemCount", { count: contest.problems.length })}
           </span>
         </div>
-        <div className="mt-8 flex flex-wrap items-center gap-3">
+        <div className={styles.actions}>
           <LocalizedLink href={path} className={buttonVariants({ size: "lg" })}>
             {t("contests.list.contest")}
             <ArrowRight size={17} aria-hidden />
@@ -109,8 +109,8 @@ export function ContestList({ contests, total }: { contests: ContestSummary[]; t
   return (
     <div className="grid min-w-0 grid-cols-1 gap-8">
       {featured && <ContestSpotlight contest={featured} />}
-      <section className="grid min-w-0 gap-4" aria-labelledby="contest-list-title">
-        <div className="flex items-center justify-between gap-4">
+      <section className="grid min-w-0 grid-cols-1 gap-4" aria-labelledby="contest-list-title">
+        <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <h2 id="contest-list-title" className="text-2xl font-semibold">
               {t("contests.list.manifest")}
@@ -119,10 +119,10 @@ export function ContestList({ contests, total }: { contests: ContestSummary[]; t
               {t("contests.list.rounds", { count: keyword ? rows.length : total })}
             </span>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3 max-sm:w-full">
             <ContestInviteEntry />
             <SearchField
-              wrapperClassName="w-64"
+              wrapperClassName="w-full sm:w-64"
               label={t(total > contests.length ? "contests.list.searchPage" : "contests.list.search")}
               value={search}
               onChange={(event) => setSearch(event.target.value)}
@@ -164,7 +164,7 @@ export function ContestList({ contests, total }: { contests: ContestSummary[]; t
           ))}
         </div>
         {!rows.length && (
-          <div className="flex items-center justify-center gap-4 p-10 text-sm text-soj-muted">
+          <div className="flex flex-wrap items-center justify-center gap-4 p-5 sm:p-10 text-sm text-soj-muted">
             {t("contests.list.noMatches")}
             <Button type="button" variant="link" onClick={() => setSearch("")}>
               {t("contests.list.clearSearch")}

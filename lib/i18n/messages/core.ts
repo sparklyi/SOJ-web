@@ -13,10 +13,6 @@ export const coreMessages = {
   "nav.skip": { en: "Skip to main content", "zh-CN": "跳至主要内容" },
   "page.home": { en: "Back to home", "zh-CN": "返回首页" },
   "page.notFound": { en: "Page not found", "zh-CN": "找不到这个页面" },
-  "page.notFoundHelp": {
-    en: "Check the address or search for a problem or page.",
-    "zh-CN": "请检查链接，或搜索题目和其他页面。",
-  },
   "page.unavailable": { en: "Couldn’t load this page", "zh-CN": "页面加载失败" },
   "common.refreshFailed": { en: "Refresh failed. Showing the last available results until the next update.", "zh-CN": "刷新失败，暂时显示上次的结果，稍后会自动重试。" },
   "page.retry": { en: "Try again", "zh-CN": "重新加载" },
@@ -26,6 +22,7 @@ export const coreMessages = {
   "nav.contests": { en: "Contests", "zh-CN": "比赛" },
   "nav.brandTagline": { en: "Online Judge", "zh-CN": "在线评测" },
   "nav.primary": { en: "Primary navigation", "zh-CN": "主导航" },
+  "nav.menu": { en: "Menu", "zh-CN": "菜单" },
   "nav.account.openAuthenticated": {
     en: "Open account menu for {name}",
     "zh-CN": "打开 {name} 的账户菜单",
@@ -47,7 +44,7 @@ export const coreMessages = {
   "command.open": { en: "Open command menu", "zh-CN": "打开命令面板" },
   "command.suggestions": { en: "Suggestions", "zh-CN": "搜索建议" },
   "command.label": { en: "Quick search", "zh-CN": "快速搜索" },
-  "command.placeholder": { en: "Search by title, #ID, page or action…", "zh-CN": "搜索题名、#题号、页面或操作…" },
+  "command.placeholder": { en: "Search by title, #ID or action…", "zh-CN": "搜索题名、#题号、页面或操作…" },
   "command.current": { en: "On this page", "zh-CN": "当前页面" },
   "command.pages": { en: "Pages", "zh-CN": "页面" },
   "command.actions": { en: "Actions", "zh-CN": "操作" },

@@ -86,7 +86,7 @@ export function ProblemTagField({ tags, value, selected, error, onChange, onSele
   }
 
   return (
-    <div className="relative w-48">
+    <div className="relative w-48 max-sm:min-w-0 max-sm:flex-1">
       <Tag size={16} className="pointer-events-none absolute top-3 left-3 text-soj-muted" aria-hidden />
       <input
         ref={setReference}

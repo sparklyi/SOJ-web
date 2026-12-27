@@ -17,7 +17,7 @@ export function PageShell({ children, title, description, icon, className }: Pag
     <>
       <TopNav />
       <main className={cn("soj-container flex min-w-0 flex-1 flex-col py-8", className)} id="main-content" tabIndex={-1}>
-        {title ? <PageHeader title={title} icon={icon} description={description} className="mb-7" /> : null}
+        {title ? <PageHeader title={title} icon={icon} description={description} className="mb-5 sm:mb-7" /> : null}
         {children}
       </main>
     </>

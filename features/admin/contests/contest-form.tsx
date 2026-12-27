@@ -107,8 +107,8 @@ export function ContestForm({ inline, initial, onSaved, onCancel }: ContestFormP
 
   const form = (
     <form onSubmit={submit} className="flex min-h-0 flex-col">
-      <div className="grid min-h-0 gap-6 overflow-auto px-7 py-6">
-        <div className="grid grid-cols-[1.6fr_1fr_1fr] items-end gap-4">
+      <div className="grid min-h-0 grid-cols-1 gap-5 overflow-auto p-4 sm:gap-6 sm:px-7 sm:py-6">
+        <div className="grid grid-cols-1 md:grid-cols-[1.6fr_1fr_1fr] items-end gap-4">
           <Input
             maxLength={255}
             name="admin-contest-title"
@@ -153,7 +153,7 @@ export function ContestForm({ inline, initial, onSaved, onCancel }: ContestFormP
             <CalendarDays size={17} className="text-soj-accent" />
             {t("admin.contests.schedule")}
           </h3>
-          <div className="grid grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
             <DateTimeField
               disabled={started}
               name="admin-contest-start"
@@ -195,7 +195,7 @@ export function ContestForm({ inline, initial, onSaved, onCancel }: ContestFormP
         />
         <ContestProblems disabled={started} rows={problems} onChange={setProblems} />
       </div>
-      <div className="flex shrink-0 items-center justify-end gap-3 border-t border-soj-line bg-soj-surface/55 px-7 py-4">
+      <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-soj-line bg-soj-surface/55 p-4 sm:gap-3 sm:px-7">
         {error && (
           <p className="mr-auto text-sm text-soj-danger" role="alert">
             {error}
@@ -229,7 +229,7 @@ export function ContestForm({ inline, initial, onSaved, onCancel }: ContestFormP
       }}
       onInteractOutside={(event) => event.preventDefault()}
     >
-      <div className="shrink-0 border-b border-soj-line px-7 py-5">
+      <div className="shrink-0 border-b border-soj-line p-4 pr-12 sm:px-7 sm:py-5">
         <DialogTitle className="text-2xl">{t(initial ? "admin.contests.editTitle" : "admin.contests.create")}</DialogTitle>
         <DialogDescription className="mt-1">{timeZone}</DialogDescription>
       </div>

@@ -34,7 +34,7 @@ export function ContestArenaPage({ contest, events, scoreboard }: ContestArenaPa
   const final = scoreboard.view === "final";
   const stage = (
     <div className={styles.stage}>
-      <div className="grid min-w-0 content-start gap-5">
+      <div className="grid min-w-0 grid-cols-1 content-start gap-4 sm:gap-5">
         <ArenaClock contest={contest} frozen={frozen} final={final} teams={rows.length} count={columns.length} />
         <Panel className={styles.standings} variant="flush" aria-label={t("arena.standings")}>
           <header>
@@ -96,7 +96,7 @@ export function ContestArenaPage({ contest, events, scoreboard }: ContestArenaPa
   );
   return (
     <Dialog open={present} onOpenChange={setPresent}>
-      <div className="grid min-w-0 gap-6">
+      <div className="grid min-w-0 grid-cols-1 gap-6">
         <BoardHeader contest={contest} arena frozen={frozen} final={final}>
           <DialogTrigger asChild>
             <Button type="button">

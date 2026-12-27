@@ -37,7 +37,12 @@ export function RankingTable({
           <tr>
             <TableHeaderCell>{t("scoreboard.rank")}</TableHeaderCell>
             <TableHeaderCell>{t("scoreboard.handle")}</TableHeaderCell>
-            {movement && <TableHeaderCell>{t("contests.scoreboard.rankMovement")}</TableHeaderCell>}
+            {movement && (
+              <TableHeaderCell>
+                <span className="max-sm:sr-only">{t("contests.scoreboard.rankMovement")}</span>
+                <span className="sm:hidden" aria-hidden>↕</span>
+              </TableHeaderCell>
+            )}
             <TableHeaderCell>{t("scoreboard.solved")}</TableHeaderCell>
             <TableHeaderCell>{t("scoreboard.penalty")}</TableHeaderCell>
             {columns.map((problem) => (

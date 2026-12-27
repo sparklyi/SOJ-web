@@ -79,3 +79,11 @@
   .info, .flag { display: none; }
   .banner > div:first-child { flex: auto; }
 }
+
+@media (max-width: 639px) {
+  .studio { gap: 16px; }
+  .banner > div:first-child { flex-basis: 100%; gap: 6px 12px; }
+  .banner h1 { flex-basis: 100%; }
+  .steps { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .step, :global([lang="en"]) .step { gap: 6px; padding-inline: 7px; min-height: 42px; }
+}

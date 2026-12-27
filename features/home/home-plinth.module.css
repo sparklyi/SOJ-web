@@ -45,15 +45,6 @@
   letter-spacing: 0.01em;
 }
 :global([lang="zh-CN"]) .category { font-size: 16px; letter-spacing: 0.12em; }
-.lead {
-  margin-top: 22px;
-  max-width: min(94%, 19.5em);
-  font-size: clamp(18px, 1.53vw, 22px);
-  color: var(--color-soj-muted);
-  line-height: 1.65;
-  letter-spacing: -0.015em;
-}
-:global([lang="zh-CN"]) .lead { letter-spacing: 0.012em; font-size: clamp(16px, 1.35vw, 21px); }
 .actions {
   display: flex;
   gap: 14px;
@@ -123,4 +114,43 @@
 @media (max-width: 1120px) {
   .primary, .secondary { padding-inline: 18px; font-size: 15px; gap: 8px; }
   .reading { padding-inline: 24px; }
+}
+@media (max-width: 959px) {
+  .primary, .secondary { font-size: 14px; padding-inline: 12px; }
+  .reading { padding-inline: 14px; }
+  .reading dt { gap: 6px; font-size: 14px; }
+}
+@media (max-width: 799px) {
+  .home {
+    background: radial-gradient(ellipse at 50% 26%, color-mix(in srgb, var(--color-soj-solar) 6%, transparent), transparent 48%), var(--color-soj-bg-raised);
+  }
+  .hero {
+    grid-template-columns: minmax(0, 1fr);
+    gap: clamp(18px, 3svh, 32px);
+    align-content: center;
+    padding-block: 12px clamp(28px, 4svh, 40px);
+  }
+  .intro { padding: 0; }
+  .title { align-items: center; gap: 10px; }
+  .word { margin: 0; font-size: clamp(42px, 14.8vw, 80px); }
+  .category, :global([lang="zh-CN"]) .category { order: 0; font-size: 14px; gap: 7px; }
+  .category svg { width: 18px; height: 18px; }
+  .actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    max-width: 420px;
+    margin: clamp(20px, 3.3svh, 32px) auto 0;
+    gap: 10px;
+  }
+  .primary, .secondary { padding: 0; gap: 6px; height: 46px; }
+  .plate { grid-template-columns: minmax(0, 1fr); padding-block: 0; margin-bottom: 20px; }
+  .readings { padding-block: 17px; grid-template-columns: 1fr 1.4fr 1fr; }
+  .reading { padding-inline: 0; min-width: 0; justify-items: center; gap: 5px; }
+  .reading dt { font-size: 13px; }
+  .reading dt svg { display: none; }
+  .reading dd { max-width: 100%; font-size: clamp(17px, 5.35vw, 27px); overflow-wrap: anywhere; }
+}
+@media (max-width: 374px) {
+  .actions svg { display: none; }
+  .actions { gap: 8px; }
 }

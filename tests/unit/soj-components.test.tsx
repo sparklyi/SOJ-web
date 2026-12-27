@@ -138,7 +138,7 @@ describe("soj product components", () => {
     const problem = buildProblem({ id: 44 });
     const { unmount } = renderWithLocale(<ProblemSubmitPanel problem={problem} languages={mockLanguages} />);
 
-    expect(screen.getByRole("button", { name: "Sign in to submit" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Submit" })).toBeDisabled();
     expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/en/auth/login");
 
     saveSession(window.localStorage, createMockSession(mockUser));

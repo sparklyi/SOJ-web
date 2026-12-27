@@ -4,17 +4,9 @@
 .trigger {
   display: flex;
   width: 100%;
-  flex-direction: column;
-  gap: 6px;
+  min-height: 48px;
   align-items: center;
   justify-content: center;
-}
-.statement {
-  color: var(--color-soj-muted);
-  font-size: clamp(13px, 1.05vw, 16px);
-  font-weight: 400;
-  white-space: normal;
-  text-align: center;
 }
 .invite {
   display: inline-flex;
@@ -27,3 +19,8 @@
 :global([lang="zh-CN"]) .invite { font-size: 21px; letter-spacing: 0; }
 .arrow { width: 22px; height: 22px; transition: transform 180ms ease-out; }
 .trigger:hover .arrow { transform: translateX(3px); }
+@media (max-width: 799px) {
+  .join { border: 0; border-top: 1px solid var(--color-soj-line); }
+  .invite, :global([lang="zh-CN"]) .invite { font-size: 16px; }
+  .arrow { width: 18px; height: 18px; }
+}

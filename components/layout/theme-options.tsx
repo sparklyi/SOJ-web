@@ -15,14 +15,13 @@ export function ThemeOptions() {
   const { theme, chooseTheme } = useAppearance();
 
   return (
-    <fieldset>
+    <fieldset className="min-w-0">
       <legend className="text-xl font-semibold">{t("auth.settings.appearance")}</legend>
-      <p className="mt-1.5 text-sm text-soj-muted">{t("auth.settings.preferenceScope")}</p>
-      <div className="mt-6 grid grid-cols-3 gap-3">
+      <div className="mt-4 grid grid-cols-3 gap-2 sm:mt-6 sm:gap-3">
         {themeOptions.map(({ value, icon: Icon }) => (
           <label
             key={value}
-            className="relative grid cursor-pointer justify-items-start gap-4 rounded-soj-lg border border-soj-line p-4 text-sm font-medium transition-colors hover:bg-soj-surface has-checked:border-soj-accent has-checked:bg-soj-accent/5 has-checked:text-soj-accent has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-soj-accent"
+            className="relative grid cursor-pointer justify-items-start gap-4 rounded-soj-lg border border-soj-line p-2 text-sm font-medium sm:p-4 transition-colors hover:bg-soj-surface has-checked:border-soj-accent has-checked:bg-soj-accent/5 has-checked:text-soj-accent has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-soj-accent"
           >
             <input
               type="radio"
@@ -33,7 +32,7 @@ export function ThemeOptions() {
               onChange={() => chooseTheme(value)}
             />
             <Icon size={24} aria-hidden />
-            {theme === value && <Check className="absolute right-3 top-3" size={17} aria-hidden />}
+            {theme === value && <Check className="absolute right-1.5 top-1.5 sm:right-3 sm:top-3" size={17} aria-hidden />}
             {t(`auth.settings.${value}`)}
           </label>
         ))}

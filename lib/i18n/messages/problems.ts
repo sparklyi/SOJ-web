@@ -72,7 +72,6 @@ export const problemMessages = {
   "problems.signInToSubmit": { en: "Sign in to submit", "zh-CN": "登录后提交" },
   "problems.submitting": { en: "Submitting...", "zh-CN": "提交中..." },
   "problems.signIn": { en: "Sign in", "zh-CN": "登录" },
-  "problems.signInHint": { en: "to submit with your account.", "zh-CN": "后即可使用账户提交。" },
   "problems.viewDetails": { en: "View details", "zh-CN": "查看详情" },
   "problems.submissionFailed": { en: "Submission failed.", "zh-CN": "提交失败。" },
   "problems.loadingLanguageCatalog": { en: "Loading language catalog...", "zh-CN": "正在加载评测语言列表..." },

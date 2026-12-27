@@ -25,7 +25,7 @@
 .heading h2 > svg:last-child { transition: transform .2s; }
 .heading:hover h2 > svg:last-child { transform: translate(3px,-3px); }
 .heading:hover h2, .row:hover strong { color: var(--color-soj-accent); }
-.heading p, .message { color: var(--color-soj-muted); font-size: 14px; line-height: 1.7; }
+.message { color: var(--color-soj-muted); font-size: 14px; line-height: 1.7; }
 .message { padding: 24px; }
 .art { position: absolute; bottom: 0; right: 0; z-index: -1; color: var(--color-soj-accent); width: min(51%,395px); mask-image: linear-gradient(90deg,transparent,black 48%); transition: transform .48s; }
 .heading:hover .art { transform: scale(1.06); }
@@ -36,3 +36,17 @@
 a.row:hover { background: var(--color-soj-surface); }
 .all { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 18px; border-top: 1px solid var(--color-soj-line); font-size: 14px; font-weight: 540; }
 .all:hover { background: var(--color-soj-surface); }
+@media (max-width: 959px) {
+  .layout[data-split="true"] { grid-template-columns: minmax(0, 1fr); }
+  .heading, .heading:has(.art) { min-height: 0; padding: 18px 16px; }
+  .heading:has(.art) > div { max-width: 100%; }
+  .heading h2 { font-size: 17px; gap: 8px; }
+  .art { width: 30%; opacity: .36; }
+  .row, .module:has(.art) .row { padding: 15px 14px; gap: 8px; }
+  .row strong { font-size: 14px; }
+}
+@media (max-width: 519px) {
+  .row { flex-wrap: wrap; }
+  .row strong { order: -1; flex-basis: 100%; font-size: 15px; white-space: normal; overflow-wrap: anywhere; }
+  .row > svg { margin-left: auto; }
+}

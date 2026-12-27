@@ -53,7 +53,7 @@ function GlyphLibrary() {
   const matches = glyphs.filter(([name]) => name.toLowerCase().includes(query.trim().toLowerCase()));
 
   return (
-    <Panel className="grid gap-5 p-7">
+    <Panel className="grid grid-cols-1 gap-5 p-4 sm:p-7">
       <div className="flex flex-wrap items-center justify-between gap-5">
         <h2 className="inline-flex items-center gap-3 text-xl font-semibold">
           {t("style.icons")}
@@ -62,13 +62,13 @@ function GlyphLibrary() {
           </span>
         </h2>
         <SearchField
-          wrapperClassName="w-72"
+          wrapperClassName="w-full sm:w-72"
           label={t("style.iconSearch")}
           value={query}
           onChange={(event) => setQuery(event.target.value)}
         />
       </div>
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(125px,1fr))] gap-2">
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,120px),1fr))] gap-2">
         {matches.map(([name, Icon]) => (
           <Button
             variant="bare"
@@ -94,16 +94,16 @@ export default function StyleGuidePage() {
   const { t } = useI18n();
   const copy = useCopy();
   return (
-    <PageShell title={t("style.designSystem")} description={t("style.description")} icon={icons.Settings2}>
-      <div className="grid gap-6">
-        <div className="grid items-stretch gap-6 lg:grid-cols-[minmax(370px,0.4fr)_1fr]">
-          <Panel className="grid content-between gap-6 p-7">
+    <PageShell title={t("style.designSystem")} icon={icons.Settings2}>
+      <div className="grid grid-cols-1 gap-6">
+        <div className="grid grid-cols-1 items-stretch gap-6 lg:grid-cols-[minmax(370px,0.4fr)_1fr]">
+          <Panel className="grid grid-cols-1 content-between gap-6 p-4 sm:p-7">
             <ThemeOptions />
             <CommandLaunch className="justify-between px-3.5 text-sm text-soj-muted [&_kbd]:ml-auto [&_kbd]:text-xs" />
           </Panel>
-          <Panel className="grid gap-5 p-7">
+          <Panel className="grid grid-cols-1 gap-5 p-4 sm:p-7">
             <h2 className="text-xl font-semibold">{t("style.colors")}</h2>
-            <div className="grid grid-cols-6 gap-x-2.5 gap-y-4">
+            <div className="grid grid-cols-3 gap-x-2.5 gap-y-4 sm:grid-cols-6">
               {palette.map((name) => {
                 const variable = `--color-soj-${name}`;
                 return (

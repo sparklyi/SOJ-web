@@ -59,3 +59,16 @@
   .card .shortcuts a { padding-inline: 4px; }
   .card .shortcuts svg { display: none; }
 }
+
+@media (max-width: 959px) {
+  .board { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+  .empty { padding: 12px; }
+  .empty svg { display: none; }
+  .lane { gap: 10px; }
+  .card { gap: 10px; }
+  .shortcuts a { min-height: 40px; }
+}
+@media (max-width: 767px) {
+  .toolbar { flex-wrap: wrap; gap: 8px; justify-content: space-between; }
+  .toolbar > span { order: 1; flex-basis: 100%; }
+}

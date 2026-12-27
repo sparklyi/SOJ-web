@@ -118,7 +118,7 @@ function ProblemEntry({ disabled, row, index, length, edit, remove, move }: Entr
       ref={ref}
       data-problem-row=""
       data-dragging={isDragging}
-      className="grid grid-cols-[auto_1fr_1fr_auto] items-end gap-3 rounded-soj-md border border-soj-line bg-soj-bg-raised p-3 data-[dragging=true]:border-soj-accent data-[dragging=true]:opacity-35"
+      className="grid grid-cols-[auto_minmax(0,1fr)_minmax(0,1fr)] items-end gap-2 sm:grid-cols-[auto_1fr_1fr_auto] sm:gap-3 rounded-soj-md border border-soj-line bg-soj-bg-raised p-3 data-[dragging=true]:border-soj-accent data-[dragging=true]:opacity-35"
     >
       <Button
         type="button"
@@ -149,7 +149,7 @@ function ProblemEntry({ disabled, row, index, length, edit, remove, move }: Entr
         onChange={(event) => edit({ label: event.target.value })}
         required
       />
-      <div className="flex h-11 items-center gap-1">
+      <div className="flex h-11 items-center gap-1 max-sm:col-span-full max-sm:justify-end">
         <Button
           type="button"
           variant="ghost"
