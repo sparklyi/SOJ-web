@@ -26,12 +26,12 @@ type AcceptanceMeterProps = {
  * 同一行再上一次色会变成「一行两个信号」，反而更难读。
  */
 export function AcceptanceMeter({ value, locale, className, valueClassName }: AcceptanceMeterProps) {
-  const width = Math.max(2, Math.min(100, value));
+  const width = Math.max(0, Math.min(100, value));
 
   return (
-    <div className={cn("flex items-center justify-end gap-2.5", className)}>
-      <span aria-hidden className="h-1 w-12 shrink-0 overflow-hidden rounded-full bg-soj-surface-2">
-        <span className="block h-full rounded-full bg-soj-silver/60" style={{ width: `${width}%` }} />
+    <div data-meter className={cn("flex items-center justify-end gap-2.5", className)}>
+      <span aria-hidden className="h-1.5 w-20 shrink-0 overflow-hidden rounded-full bg-soj-surface-2">
+        <span className="block h-full rounded-full bg-soj-accent/80" style={{ width: `${width}%` }} />
       </span>
       <span className={cn("w-12 text-right font-mono tabular-nums text-soj-text", valueClassName)}>
         {formatNumber(value, { locale, decimals: 1 })}%

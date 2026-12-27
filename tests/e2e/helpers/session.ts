@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 
 /** Contest pages, submissions, and write actions require a signed-in fixture. */
-export async function injectSession(page: Page, options: { roles?: string[]; permissions?: string[] } = {}) {
+export async function injectSession(page: Page, options: { id?: number; roles?: string[]; permissions?: string[] } = {}) {
   await page.addInitScript(
     (session) => {
       window.localStorage.setItem("soj.session", JSON.stringify(session));
@@ -9,7 +9,7 @@ export async function injectSession(page: Page, options: { roles?: string[]; per
     {
       accessToken: "e2e-access-token",
       user: {
-        id: 7,
+        id: options.id ?? 7,
         handle: "lin-chen",
         displayName: "Lin Chen",
         roles: options.roles ?? ["user"],

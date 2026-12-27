@@ -18,6 +18,10 @@ import type { AuthedData } from "@/components/auth/use-authed-data";
 export function ContestSubpageState({ state }: { state: AuthedData<unknown> }) {
   const { t } = useI18n();
 
+  if (state.status === "ready" && state.stale) {
+    return <p role="status" className="mb-4 rounded-soj-md bg-soj-warning/10 px-4 py-3 text-sm text-soj-warning">{t("common.refreshFailed")}</p>;
+  }
+
   if (state.status === "loading") {
     return (
       <div className="grid gap-4" aria-hidden>

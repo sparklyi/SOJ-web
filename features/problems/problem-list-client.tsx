@@ -1,28 +1,119 @@
 "use client";
 
+import { CollectionTitle, ViewSwitch } from "@/components/soj/collection";
+import NumberFlow from "@number-flow/react";
+import { Eye, EyeOff, Layers, Shuffle } from "@/components/icons";
+import { useRouter } from "next/navigation";
+import { useState, useSyncExternalStore, useTransition } from "react";
+import { toast } from "sonner";
 import type { PageResult, ProblemSummary } from "@/lib/api/types";
-import type { ProblemFilter } from "@/lib/domain/problem";
-import { PageHeader } from "@/components/ui/page-header";
-import { Panel } from "@/components/ui/panel";
-import { Stat, StatGroup } from "@/components/ui/stat";
+import { problemHref, type ProblemFilter } from "@/lib/domain/problem";
+import { Button } from "@/components/ui/button";
 import { useI18n } from "@/components/providers/i18n-provider";
+import { usePageCommand } from "@/components/providers/page-commands";
+import { listProblems } from "./api";
 import { ProblemFilterBar } from "./problem-filter-bar";
 import { ProblemList } from "./problem-list";
 import { ProblemPagination } from "./problem-pagination";
 
-/** The server supplies one filtered page and the matching total. */
-export function ProblemListClient({ initialProblems, filter }: { initialProblems: PageResult<ProblemSummary>; filter: ProblemFilter }) {
-  const { t } = useI18n();
-  const tags = Array.from(new Map(initialProblems.items.flatMap((problem) => problem.tags.map((tag) => [tag.id, tag] as const))).values()).sort((a, b) => a.name.localeCompare(b.name));
+const tagsPreference = "soj.problems.tags";
+
+function getTagPreference() {
+  try {
+    return localStorage.getItem(tagsPreference) !== "hidden";
+  } catch {
+    return true;
+  }
+}
+
+function watchTags(callback: () => void) {
+  window.addEventListener("soj:tags", callback);
+  window.addEventListener("storage", callback);
+  return () => {
+    window.removeEventListener("soj:tags", callback);
+    window.removeEventListener("storage", callback);
+  };
+}
+
+export function ProblemListClient({
+  initialProblems,
+  filter,
+}: {
+  initialProblems: PageResult<ProblemSummary>;
+  filter: ProblemFilter;
+}) {
+  const { localize, locale, t } = useI18n();
+  const router = useRouter();
+  const [split, setSplit] = useState(true);
+  const stored = useSyncExternalStore(watchTags, getTagPreference, () => true);
+  const [temporary, setTemporary] = useState<boolean>();
+  const showTags = temporary ?? stored;
+  function toggleTags() {
+    try {
+      localStorage.setItem(tagsPreference, showTags ? "hidden" : "visible");
+      window.dispatchEvent(new Event("soj:tags"));
+    } catch {
+      setTemporary(!showTags);
+    }
+  }
+  const [picking, startPicking] = useTransition();
+  const { items, total } = initialProblems;
+  const { page = 1, pageSize = 20 } = filter;
+  const tags = Array.from(new Map(items.flatMap((problem) => problem.tags.map((tag) => [tag.id, tag]))).values()).sort(
+    (a, b) => a.name.localeCompare(b.name, locale),
+  );
+
+  function pickProblem() {
+    // A random position in the full filtered set, including pages we haven't loaded.
+    const index = Math.floor(Math.random() * total);
+    const visible = items[index - (page - 1) * pageSize];
+    startPicking(async () => {
+      try {
+        const problem = visible ?? (await listProblems({ ...filter, page: index + 1, pageSize: 1 })).items[0];
+        if (problem) router.push(localize(problemHref(filter, problem.id)));
+        else toast.error(t("problems.noMatching"));
+      } catch {
+        toast.error(t("problems.loadError"));
+      }
+    });
+  }
+
+  const tagAction = showTags ? "problems.hideTags" : "problems.showTags";
+  usePageCommand(tagAction, toggleTags);
+  usePageCommand("problems.random", total && !picking ? pickProblem : null);
 
   return (
-    <div className="grid gap-6">
-      <PageHeader eyebrow={t("problems.practiceControl")} title={t("problems.pageTitle")} meta={<StatGroup><Stat label={t("problems.total")} value={initialProblems.total} /></StatGroup>} />
-      <Panel variant="flush">
-        <ProblemFilterBar key={JSON.stringify([filter.query, filter.tagId])} query={filter.query} difficulty={filter.difficulty} tagId={filter.tagId} tags={tags} />
-        <ProblemList problems={initialProblems.items} />
-        <ProblemPagination page={filter.page ?? 1} pageSize={filter.pageSize ?? 20} total={initialProblems.total} />
-      </Panel>
+    <div className="grid min-w-0 grid-cols-1 gap-5">
+      <header className="flex flex-wrap items-center justify-between gap-4">
+        <CollectionTitle icon={Layers} count={<NumberFlow value={total} locales={locale} />}>
+          {t("problems.pageTitle")}
+        </CollectionTitle>
+        <div className="flex min-w-0 flex-wrap items-center gap-3">
+          <ViewSwitch split={split} onChange={setSplit} />
+          <Button variant="ghost" type="button" onClick={toggleTags}>
+            {showTags ? <EyeOff size={16} aria-hidden /> : <Eye size={16} aria-hidden />}
+            {t(tagAction)}
+          </Button>
+          <Button type="button" onClick={pickProblem} disabled={total === 0} loading={picking}>
+            {!picking && <Shuffle size={16} aria-hidden />}
+            {t("problems.random")}
+          </Button>
+        </div>
+      </header>
+      <ProblemFilterBar
+        key={JSON.stringify([filter.query, filter.tagId])}
+        query={filter.query}
+        difficulty={filter.difficulty}
+        tagId={filter.tagId}
+        tags={tags}
+      />
+      <ProblemList
+        problems={items}
+        showTags={showTags}
+        filter={filter}
+        split={split}
+        footer={<ProblemPagination page={page} pageSize={pageSize} total={total} />}
+      />
     </div>
   );
 }

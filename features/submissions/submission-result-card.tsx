@@ -2,11 +2,11 @@
 
 import { LocalizedLink } from "@/components/i18n/localized-link";
 import { useI18n } from "@/components/providers/i18n-provider";
-import { VerdictHeadline, verdictSurfaceClass } from "@/components/soj/verdict-badge";
-import { Panel } from "@/components/ui/panel";
+import { ArrowUpRight, Clock3, Cpu, LoaderCircle } from "@/components/icons";
+import { VerdictBadge } from "@/components/soj/verdict-badge";
+import { Button } from "@/components/ui/button";
 import type { SubmissionSummary } from "@/lib/api/types";
 import type { Translator } from "@/lib/i18n/translate";
-import { cn } from "@/lib/ui/cn";
 import { formatDuration, formatMemory } from "@/lib/ui/number";
 import type { SubmissionState } from "./use-submission";
 
@@ -39,7 +39,12 @@ export function SubmissionResultCard({
 
   if (state.status === "idle") return null;
   if (state.status === "pending") {
-    return <p className="text-sm text-soj-muted">{t("problems.submitting")}</p>;
+    return (
+      <p className="flex items-center gap-2 text-sm text-soj-muted">
+        <LoaderCircle size={16} className="animate-spin" />
+        {t("problems.submitting")}
+      </p>
+    );
   }
   if (state.status === "error") {
     return <p className="text-sm text-soj-danger">{state.message}</p>;
@@ -51,32 +56,38 @@ export function SubmissionResultCard({
   const failure = failureLine(submission, t);
 
   return (
-    <Panel className="grid gap-3 p-4" aria-live="polite">
-      <div className={cn("flex items-center justify-between gap-3 rounded-soj-md border px-3 py-2.5", verdictSurfaceClass(submission.status))}>
-        <span className="font-mono text-xs uppercase tracking-[0.16em] text-soj-muted">{t("submissions.detail.verdict")}</span>
-        <VerdictHeadline status={submission.status} className="text-xl" />
-      </div>
-      <div className="flex flex-wrap gap-x-4 gap-y-1 font-mono text-xs text-soj-muted">
-        <span>
-          {t("submissions.detail.time")} {time}
+    <div className="grid min-w-0 gap-2" aria-live="polite">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <span className="sr-only">{t("submissions.detail.verdict")}</span>
+        <VerdictBadge status={submission.status} />
+        <span className="flex items-center gap-1.5 font-mono text-[13px] text-soj-muted">
+          <Clock3 size={14} />
+          <span className="sr-only">{t("submissions.detail.time")}</span>
+          {time}
         </span>
-        <span>
-          {t("submissions.detail.memory")} {memory}
+        <span className="flex items-center gap-1.5 font-mono text-[13px] text-soj-muted">
+          <Cpu size={14} />
+          <span className="sr-only">{t("submissions.detail.memory")}</span>
+          {memory}
         </span>
-      </div>
-      {failure ? <p className="whitespace-pre-wrap break-words text-sm leading-6 text-soj-muted">{failure}</p> : null}
-      <div className="flex items-center justify-between gap-3">
-        {state.status === "stillRunning" ? (
-          <button type="button" onClick={onContinuePolling} className="font-mono text-xs text-soj-accent transition hover:opacity-80">
-            {t("runs.continuePolling")}
-          </button>
-        ) : (
-          <span />
-        )}
-        <LocalizedLink href={`/submissions/${submission.id}`} className="font-mono text-xs text-soj-accent transition hover:opacity-80">
+        <LocalizedLink
+          href={`/submissions/${submission.id}`}
+          className="ml-auto inline-flex items-center gap-1 text-sm font-medium text-soj-accent hover:underline"
+        >
           {t("problems.viewDetails")}
+          <ArrowUpRight size={15} />
         </LocalizedLink>
       </div>
-    </Panel>
+      {failure && (
+        <p className="max-h-40 overflow-auto whitespace-pre-wrap text-sm leading-6 wrap-anywhere text-soj-muted">
+          {failure}
+        </p>
+      )}
+      {state.status === "stillRunning" && (
+        <Button type="button" variant="link" size="sm" className="justify-self-start" onClick={onContinuePolling}>
+          {t("runs.continuePolling")}
+        </Button>
+      )}
+    </div>
   );
 }

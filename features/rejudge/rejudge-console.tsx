@@ -1,39 +1,39 @@
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
+import { type FormEvent, useState } from "react";
+import NumberFlow from "@number-flow/react";
+import { toast } from "sonner";
+import { Activity, Ban, Clock3, Inbox, Plus, RefreshCw, UserRound } from "@/components/icons";
+import { useAuthedData } from "@/components/auth/use-authed-data";
+import { Panel, PanelHeader } from "@/components/ui/panel";
+import { Skeleton } from "@/components/ui/skeleton";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Table, TableHead, TableHeaderCell, TableRow, TableCell } from "@/components/ui/table";
 import { PermissionGate, rejudgeStatusMessageKey } from "@/components/auth/permission-gate";
 import { PageShell } from "@/components/layout/page-shell";
-import { useAuth } from "@/components/providers/auth-provider";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { StatusPill } from "@/components/soj/status-pill";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { createBrowserApiClient } from "@/lib/api/client";
-import { ApiError } from "@/lib/api/errors";
-import type { RejudgeBatch, RejudgeBatchDetail, RejudgeBatchStatus } from "@/lib/api/types";
-import { useContestAccess } from "@/lib/auth/contest-access";
-import { contestCapabilities } from "@/lib/domain/contest";
+import type { RejudgeBatch, RejudgeBatchStatus } from "@/lib/api/types";
+import { useAuth } from "@/components/providers/auth-provider";
+import { contestDate } from "@/features/contests/detail/contest-schedule";
 import { parsePositiveId } from "@/lib/domain/id";
+import { contestCapabilities } from "@/lib/domain/contest";
+import { ApiError } from "@/lib/api/errors";
+import { useContestAccess } from "@/lib/auth/contest-access";
 import { cancelRejudgeBatch, createRejudgeBatch, getRejudgeBatch, listRejudgeBatches, type RejudgeTarget } from "./api";
-
-type ListState =
-  | { status: "loading" }
-  | { status: "error"; message: string }
-  | { status: "ready"; batches: RejudgeBatch[] };
 
 type TargetKind = RejudgeTarget["kind"];
 
-type DetailState =
-  | { batchId: number; status: "ready"; detail: RejudgeBatchDetail }
-  | { batchId: number; status: "denied" | "error" };
-
-/** The global list can include contests the operator cannot judge. */
+/** Each entry in the global history still requires its own target-specific access check. */
 export function RejudgeConsole() {
   const { t } = useI18n();
 
   return (
-    <PageShell title={t("rejudge.title")} description={t("rejudge.description")}>
+    <PageShell icon={RefreshCw} title={t("rejudge.title")} description={t("rejudge.description")}>
       <PermissionGate anyOf={["submission.rejudge"]}>
         <RejudgeBoard />
       </PermissionGate>
@@ -53,7 +53,11 @@ export function ContestRejudgeConsole({ contestId }: { contestId: number }) {
   const access = useContestAccess(contestId);
 
   return (
-    <PageShell title={`${t("rejudge.title")} · #${contestId}`} description={t("rejudge.contestDescription")}>
+    <PageShell
+      icon={RefreshCw}
+      title={`${t("rejudge.title")} · #${contestId}`}
+      description={t("rejudge.contestDescription")}
+    >
       <PermissionGate anyOf={["contest.manage_all"]} override={access.judge}>
         <RejudgeBoard key={contestId} contestId={contestId} ended={access.ended} />
       </PermissionGate>
@@ -61,157 +65,90 @@ export function ContestRejudgeConsole({ contestId }: { contestId: number }) {
   );
 }
 
+const intervalMs = 15_000;
+const processing = (batch: RejudgeBatch) => batch.status === "queued" || batch.status === "running";
+
 function RejudgeBoard({ contestId, ended }: { contestId?: number; ended?: boolean }) {
-  const { t } = useI18n();
   const { user } = useAuth();
-  const [state, setState] = useState<ListState>({ status: "loading" });
-  const [reloadToken, setReloadToken] = useState(0);
-  const [selectedId, setSelectedId] = useState<number | null>(null);
-  const [detailState, setDetailState] = useState<DetailState | null>(null);
+  const { t } = useI18n();
   const [targetKind, setTargetKind] = useState<TargetKind>("problem");
   const [targetValue, setTargetValue] = useState("");
   const [reason, setReason] = useState("");
-  const [cancelReason, setCancelReason] = useState("");
-  const [pending, setPending] = useState<"create" | "cancel" | null>(null);
-  const [feedback, setFeedback] = useState<{ tone: "success" | "danger"; message: string } | null>(null);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+  const [accepted, setAccepted] = useState<number>();
+  const [selectedId, setSelectedId] = useState<number>();
+  const [revision, setRevision] = useState(0);
 
-  // A contest-scoped console is pinned to its own contest, so the target is not
-  // editable and the list is filtered server-side.
-  const fixedKind: TargetKind = contestId === undefined ? targetKind : "contest";
-  const fixedTarget = contestId === undefined ? targetValue : String(contestId);
-
-  function refreshAfterWrite(batchId: number) {
-    setCancelReason("");
-    setDetailState(null);
-    setSelectedId(batchId);
-    setReloadToken((token) => token + 1);
+  function refresh() {
+    setRevision((value) => value + 1);
   }
-
-  useEffect(() => {
-    let active = true;
-
-    async function start() {
-      try {
-        const filter = contestId === undefined ? {} : { contestId };
-        const result = await listRejudgeBatches(filter, createBrowserApiClient());
-        if (!active) return;
-        setState({ status: "ready", batches: result.items });
-        setSelectedId((current) => (current && result.items.some((batch) => batch.id === current) ? current : (result.items[0]?.id ?? null)));
-      } catch (cause) {
-        if (active) setState({ status: "error", message: cause instanceof Error ? cause.message : t("rejudge.failed") });
-      }
-    }
-
-    void start();
-
-    return () => {
-      active = false;
-    };
-  }, [contestId, reloadToken, t]);
-
-  useEffect(() => {
-    if (selectedId === null) return;
-    const batchId = selectedId;
-    let active = true;
-
-    getRejudgeBatch(batchId, createBrowserApiClient())
-      .then((detail) => {
-        if (active) setDetailState({ batchId, status: "ready", detail });
-      })
-      .catch((cause) => {
-        if (active) setDetailState({ batchId, status: cause instanceof ApiError && cause.status === 403 ? "denied" : "error" });
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [selectedId, reloadToken]);
-
-  // The detail and cancel endpoints enforce the same target-specific permission.
-  const current = detailState?.batchId === selectedId ? detailState : null;
-  const detail = current?.status === "ready" ? current.detail : null;
-  const cancelable = detail && !detail.batch.canceledAt && (detail.batch.status === "queued" || detail.batch.status === "running");
 
   async function handleCreate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending || ended === false) return;
-    const parsed = parsePositiveId(fixedTarget);
-    if (parsed === null) {
-      setFeedback({ tone: "danger", message: t("rejudge.needTarget") });
+    setAccepted(undefined);
+    const id = contestId ?? parsePositiveId(targetValue);
+    if (id === null) {
+      setError(t("rejudge.needTarget"));
       return;
     }
     if (!reason.trim()) {
-      setFeedback({ tone: "danger", message: t("rejudge.needReason") });
+      setError(t("rejudge.needReason"));
       return;
     }
-
-    setPending("create");
-    setFeedback(null);
+    setPending(true);
+    setError("");
     try {
       const client = createBrowserApiClient();
-      if (fixedKind === "contest") {
-        const contest = await client.contests.get(parsed);
-        if (contest.id !== parsed || !contestCapabilities(contest, user).judge) {
-          setFeedback({ tone: "danger", message: t("rejudge.contestDenied") });
+      const target: RejudgeTarget =
+        contestId !== undefined || targetKind === "contest"
+          ? { kind: "contest", contestId: id }
+          : { kind: "problem", problemId: id };
+      if (target.kind === "contest") {
+        const contest = await client.contests.get(id);
+        if (contest.id !== id || !contestCapabilities(contest, user).judge) {
+          setError(t("rejudge.contestDenied"));
           return;
         }
         if (contest.status !== "ended") {
-          setFeedback({ tone: "danger", message: t("rejudge.waitForEnd") });
+          setError(t("rejudge.waitForEnd"));
           return;
         }
       }
-      const target: RejudgeTarget = fixedKind === "problem" ? { kind: "problem", problemId: parsed } : { kind: "contest", contestId: parsed };
       const batch = await createRejudgeBatch(target, reason.trim(), client);
       setReason("");
       setTargetValue("");
-      setFeedback({ tone: "success", message: t("rejudge.created") });
-      refreshAfterWrite(batch.id);
+      setSelectedId(batch.id);
+      refresh();
+      setAccepted(batch.id);
     } catch (cause) {
-      const denied = fixedKind === "contest" && cause instanceof ApiError && cause.status === 403;
-      setFeedback({ tone: "danger", message: denied ? t("rejudge.contestDenied") : cause instanceof Error ? cause.message : t("rejudge.failed") });
+      const denied =
+        (contestId !== undefined || targetKind === "contest") && cause instanceof ApiError && cause.status === 403;
+      setError(denied ? t("rejudge.contestDenied") : cause instanceof Error ? cause.message : t("rejudge.failed"));
     } finally {
-      setPending(null);
-    }
-  }
-
-  async function handleCancel() {
-    if (selectedId === null || !cancelable || pending) return;
-    if (!cancelReason.trim()) {
-      setFeedback({ tone: "danger", message: t("rejudge.needReason") });
-      return;
-    }
-    setPending("cancel");
-    setFeedback(null);
-    try {
-      await cancelRejudgeBatch(selectedId, cancelReason.trim(), createBrowserApiClient());
-      setFeedback({ tone: "success", message: t("rejudge.canceled") });
-      refreshAfterWrite(selectedId);
-    } catch (cause) {
-      if (cause instanceof ApiError && cause.status === 403) {
-        setDetailState({ batchId: selectedId, status: "denied" });
-        return;
-      }
-      setFeedback({ tone: "danger", message: cause instanceof Error ? cause.message : t("rejudge.failed") });
-    } finally {
-      setPending(null);
+      setPending(false);
     }
   }
 
   return (
-    <div className="grid gap-6">
-      {/* 表单栅格与全站其它表单一致：每个控件自带「标签在正上方」，两列等宽。
-          原先是手写的 180/1fr/2fr 三列 —— 标签有的浮在第二个控件头顶，
-          有的控件下面还压着一行说明，读不出哪个标签管哪个框。 */}
-      <form onSubmit={handleCreate} className="grid gap-4 rounded-soj-lg border border-soj-line/70 bg-soj-surface/50 p-5">
-        <div className="grid gap-4 sm:grid-cols-2">
+    <div className="grid min-w-0 grid-cols-1 gap-5">
+      <form onSubmit={handleCreate} className="soj-panel grid gap-3 p-5">
+        <div className="flex items-end gap-4">
           {contestId === undefined ? (
             <>
-              <div className="grid gap-2">
-                <span className="text-sm font-medium text-soj-text">{t("rejudge.target")}</span>
-                {/* 原生 <select> 的选项面板归系统渲染，深色页面上会弹出一块白底。
-                    全站下拉一律走共享 Select。 */}
-                <Select value={targetKind} disabled={pending === "create"} onValueChange={(value) => setTargetKind(value as TargetKind)}>
-                  <SelectTrigger className="w-full" aria-label={t("rejudge.target")}>
+              <div className="grid w-48 gap-2">
+                <span className="text-sm font-medium">{t("rejudge.target")}</span>
+                <Select
+                  disabled={pending}
+                  value={targetKind}
+                  onValueChange={(value) => {
+                    setTargetKind(value as TargetKind);
+                    setTargetValue("");
+                    setError("");
+                  }}
+                >
+                  <SelectTrigger className="h-11 w-full" aria-label={t("rejudge.target")}>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -220,178 +157,346 @@ function RejudgeBoard({ contestId, ended }: { contestId?: number; ended?: boolea
                   </SelectContent>
                 </Select>
               </div>
-              <Input
-                name="rejudge-target"
-                disabled={pending === "create"}
-                label={targetKind === "problem" ? t("rejudge.targetProblem") : t("rejudge.targetContest")}
-                value={targetValue}
-                onChange={(event) => setTargetValue(event.target.value)}
-                inputMode="numeric"
-                helperText={t("rejudge.targetHint")}
-              />
+              <div className="w-40">
+                <Input
+                  name="rejudge-target"
+                  disabled={pending}
+                  label={targetKind === "problem" ? t("rejudge.targetProblem") : t("rejudge.targetContest")}
+                  value={targetValue}
+                  onChange={(event) => setTargetValue(event.target.value)}
+                  inputMode="numeric"
+                />
+              </div>
             </>
           ) : (
-            <p className="text-sm text-soj-muted sm:col-span-2">
-              {t("rejudge.target")} <span className="font-mono text-soj-text">{t("rejudge.targetContest")} #{contestId}</span>
-            </p>
+            <div className="grid min-w-44 gap-2">
+              <span className="text-sm font-medium">{t("rejudge.target")}</span>
+              <span className="soj-well flex h-11 items-center px-3 font-mono text-sm">
+                {t("rejudge.targetContest")} #{contestId}
+              </span>
+            </div>
           )}
-          <Input
-            name="rejudge-reason"
-            disabled={pending === "create"}
-            maxLength={500}
-            className="sm:col-span-2"
-            label={t("rejudge.reason")}
-            value={reason}
-            onChange={(event) => setReason(event.target.value)}
-            placeholder={t("rejudge.reasonPlaceholder")}
-          />
-        </div>
-        <div className="flex flex-wrap items-center gap-3">
-          {ended === false ? <p className="text-sm text-soj-muted">{t("rejudge.waitForEnd")}</p> : null}
-          <Button type="submit" disabled={ended === false || pending !== null} loading={pending === "create"}>
+          <div className="min-w-0 flex-1">
+            <Input
+              name="rejudge-reason"
+              disabled={pending}
+              maxLength={500}
+              label={t("rejudge.reason")}
+              value={reason}
+              onChange={(event) => setReason(event.target.value)}
+              placeholder={t("rejudge.reasonPlaceholder")}
+            />
+          </div>
+          <Button type="submit" loading={pending} disabled={ended === false} className="h-11">
+            {!pending && <Plus size={16} />}
             {t("rejudge.create")}
           </Button>
-          {feedback ? (
-            <span className={feedback.tone === "danger" ? "text-sm text-soj-danger" : "text-sm text-soj-success"}>{feedback.message}</span>
-          ) : null}
         </div>
+        {accepted && (
+          <p role="status" className="inline-flex gap-2 text-sm text-soj-success">
+            <span className="font-mono">#{accepted}</span>
+            <span>{t("rejudge.created")}</span>
+          </p>
+        )}
+        {ended === false && <p className="text-sm text-soj-muted">{t("rejudge.waitForEnd")}</p>}
+        {error && (
+          <p role="alert" className="text-sm text-soj-danger">
+            {error}
+          </p>
+        )}
       </form>
-
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,360px)_minmax(0,1fr)]">
-        <section className="min-w-0 rounded-soj-lg border border-soj-line/70 bg-soj-surface/50 p-4">
-          <h2 className="mb-3 text-sm font-medium text-soj-text">{t("rejudge.batches")}</h2>
-          {state.status === "loading" ? <p className="text-sm text-soj-muted">{t("status.pending")}</p> : null}
-          {state.status === "error" ? <p className="text-sm text-soj-danger">{state.message}</p> : null}
-          {state.status === "ready" && state.batches.length === 0 ? <p className="text-sm text-soj-muted">{t("rejudge.batchesEmpty")}</p> : null}
-          {state.status === "ready" && state.batches.length > 0 ? (
-            <ul className="grid gap-2">
-              {state.batches.map((batch) => (
-                <li key={batch.id}>
-                  <button
-                    type="button"
-                    disabled={pending === "cancel"}
-                    onClick={() => {
-                      if (batch.id !== selectedId) {
-                        setCancelReason("");
-                        setDetailState(null);
-                        setSelectedId(batch.id);
-                      }
-                    }}
-                    className={
-                      batch.id === selectedId
-                        ? "w-full rounded-soj-md border border-soj-accent/60 bg-soj-accent/10 px-3 py-2 text-left"
-                        : "w-full rounded-soj-md border border-soj-line/70 bg-soj-bg-raised/60 px-3 py-2 text-left transition hover:border-soj-accent/40"
-                    }
-                  >
-                    <span className="flex items-center justify-between gap-2">
-                      <span className="font-mono text-xs text-soj-muted">#{batch.id}</span>
-                      <StatusPill tone={rejudgeTone(batch.status)}>{t(rejudgeStatusMessageKey(batch.status))}</StatusPill>
-                    </span>
-                    <span className="mt-1 block truncate text-sm text-soj-text">{batch.requestReason}</span>
-                    <span className="mt-1 block font-mono text-xs text-soj-muted">
-                      {batch.problemId ? `${t("rejudge.targetProblem")} ${batch.problemId}` : `${t("rejudge.targetContest")} ${batch.contestId}`}
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          ) : null}
-        </section>
-
-        <section className="min-w-0 grid gap-4">
-          {detail ? (
-            <>
-              <div className="rounded-soj-lg border border-soj-line/70 bg-soj-surface/50 p-5">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <h2 className="font-mono text-sm text-soj-muted">#{detail.batch.id}</h2>
-                    <p className="mt-1 text-sm leading-6 text-soj-text">{detail.batch.requestReason}</p>
-                  </div>
-                  <StatusPill tone={rejudgeTone(detail.batch.status)}>{t(rejudgeStatusMessageKey(detail.batch.status))}</StatusPill>
-                </div>
-                <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-                  <Metric label={t("rejudge.progress", { completed: detail.batch.completedCount, total: detail.batch.totalCount })} />
-                  <Metric label={`${t("rejudgeStatus.failed")} ${detail.batch.failedCount}`} />
-                  <Metric label={`${t("rejudgeStatus.canceled")} ${detail.batch.canceledCount}`} />
-                  <Metric label={`${t("roles.userId")} ${detail.batch.requestedByUserId}`} />
-                </div>
-                <p className="mt-3 text-sm text-soj-muted">{t("rejudge.requested")} {new Date(detail.batch.requestedAt).toLocaleString()}</p>
-                {detail.batch.canceledAt ? (
-                  <p className="mt-2 text-sm text-soj-muted">
-                    {t("rejudge.cancelPrompt")} · #{detail.batch.canceledByUserId} · {new Date(detail.batch.canceledAt).toLocaleString()} · {detail.batch.cancelReason}
-                  </p>
-                ) : null}
-                {cancelable ? (
-                  <div className="mt-5 grid gap-3 border-t border-soj-line/70 pt-5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
-                    <Input
-                      name="rejudge-cancel-reason"
-                      maxLength={500}
-                      label={t("rejudge.cancelPrompt")}
-                      value={cancelReason}
-                      onChange={(event) => setCancelReason(event.target.value)}
-                    />
-                    {/* 这是一个**次级**动作：页面的主操作是「创建批次」（扁平银）。
-                        整页唯一的一抹红如果是这枚按钮，权重就压过了主操作。
-                        红色只保留 hue，尺寸降一档。 */}
-                    <Button type="button" variant="danger" size="sm" disabled={pending !== null} loading={pending === "cancel"} onClick={() => void handleCancel()}>
-                      {t("rejudge.cancel")}
-                    </Button>
-                  </div>
-                ) : null}
-              </div>
-
-              <div className="rounded-soj-lg border border-soj-line/70 bg-soj-surface/50 p-5">
-                <h3 className="mb-3 text-sm font-medium text-soj-text">{t("rejudge.items")}</h3>
-                {detail.items.length === 0 ? (
-                  <p className="text-sm text-soj-muted">{t("rejudge.itemsEmpty")}</p>
-                ) : (
-                  <div className="overflow-x-auto">
-                    <table className="w-full min-w-[520px] border-collapse text-sm">
-                      <thead>
-                        <tr className="text-left text-xs uppercase tracking-wide text-soj-muted">
-                          <th className="border-b border-soj-line/70 py-2 pr-4 font-normal">{t("rejudge.submission")}</th>
-                          <th className="border-b border-soj-line/70 py-2 pr-4 font-normal">{t("rejudge.attempt")}</th>
-                          <th className="border-b border-soj-line/70 py-2 pr-4 font-normal">{t("home.status")}</th>
-                          <th className="border-b border-soj-line/70 py-2 font-normal">{t("rejudge.updated")}</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {detail.items.map((item) => (
-                          <tr key={item.attemptId}>
-                            <td className="border-b border-soj-line/40 py-2 pr-4 font-mono text-soj-text">#{item.submissionId}</td>
-                            <td className="border-b border-soj-line/40 py-2 pr-4 font-mono text-soj-muted">{item.attemptId}</td>
-                            <td className="border-b border-soj-line/40 py-2 pr-4">
-                              <StatusPill tone={rejudgeTone(item.status)}>{t(rejudgeStatusMessageKey(item.status))}</StatusPill>
-                            </td>
-                            <td className="border-b border-soj-line/40 py-2 text-soj-muted">{new Date(item.updatedAt).toLocaleString()}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-              </div>
-            </>
-          ) : selectedId !== null ? (
-            <div className="rounded-soj-lg border border-soj-line/70 bg-soj-surface/50 px-6 py-10 text-center text-sm text-soj-muted">
-              {current ? (
-                <p role="alert" className="text-soj-danger">
-                  {current.status === "denied" ? t("rejudge.detailDenied") : t("rejudge.detailFailed")}
-                </p>
-              ) : <p role="status">{t("status.pending")}</p>}
-            </div>
-          ) : null}
-        </section>
-      </div>
+      <BatchBrowser key={revision} contestId={contestId} selectedId={selectedId} select={setSelectedId} refresh={refresh} />
     </div>
   );
 }
 
-function Metric({ label }: { label: string }) {
+type BatchProps = {
+  contestId?: number;
+  selectedId?: number;
+  select: (id: number) => void;
+  refresh: () => void;
+};
+
+function BatchBrowser({ contestId, selectedId, select, refresh }: BatchProps) {
+  const { t } = useI18n();
+  const state = useAuthedData(
+    () => listRejudgeBatches(contestId === undefined ? {} : { contestId }, createBrowserApiClient()),
+    { intervalMs, while: ({ items }) => items.some(processing) },
+  );
+  if (state.status === "loading") return <Skeleton className="h-64" />;
+  if (state.status !== "ready") return <LoadFailure retry={refresh} />;
+  const batches = state.data.items;
+  const current = batches.find((batch) => batch.id === selectedId) ?? batches[0];
   return (
-    <div className="rounded-soj-md border border-soj-line/60 bg-soj-bg-raised/60 px-3 py-2">
-      <p className="font-mono text-xs text-soj-muted">{label}</p>
+    <div className="grid min-w-0 grid-cols-[minmax(260px,28%)_minmax(0,1fr)] items-start gap-5">
+      <Panel variant="flush" className="min-w-0">
+        <PanelHeader
+          title={
+            <span className="flex items-center gap-2">
+              <Clock3 size={16} className="text-soj-accent" />
+              {t("rejudge.batches")}
+            </span>
+          }
+          action={
+            <Button type="button" variant="ghost" size="xs" iconOnly onClick={refresh} aria-label={t("common.refresh")}>
+              <RefreshCw size={15} />
+            </Button>
+          }
+          className="items-center"
+        />
+        {state.stale && (
+          <p role="status" className="p-3 text-sm text-soj-warning">
+            {t("common.refreshFailed")}
+          </p>
+        )}
+        <ul className="grid max-h-[58dvh] gap-1 overflow-auto p-2">
+          {batches.map((batch) => (
+            <li className="min-w-0" key={batch.id}>
+              <Button
+                type="button"
+                variant="ghost"
+                size="bare"
+                aria-pressed={batch.id === current.id}
+                onClick={() => select(batch.id)}
+                className="grid w-full grid-cols-1 justify-items-stretch gap-1.5 rounded-soj-md px-4 py-3 text-left aria-pressed:border-soj-accent/20 aria-pressed:bg-soj-accent/8"
+              >
+                <span className="flex items-center justify-between gap-2">
+                  <span className="font-mono text-xs text-soj-muted">#{batch.id}</span>
+                  <StatusPill tone={rejudgeTone(batch.status)} withDot={processing(batch)}>
+                    {t(rejudgeStatusMessageKey(batch.status))}
+                  </StatusPill>
+                </span>
+                <span className="truncate text-[15px] font-semibold text-soj-text">{batch.requestReason}</span>
+                <span className="text-[13px] font-normal text-soj-muted">
+                  {batch.problemId
+                    ? `${t("rejudge.targetProblem")} ${batch.problemId}`
+                    : `${t("rejudge.targetContest")} ${batch.contestId}`}
+                </span>
+              </Button>
+            </li>
+          ))}
+        </ul>
+      </Panel>
+      {current ? (
+        <BatchDetail key={current.id} id={current.id} refresh={refresh} />
+      ) : (
+        <Panel>
+          <EmptyState icon={Inbox} title={t("rejudge.batchesEmpty")} />
+        </Panel>
+      )}
     </div>
+  );
+}
+
+function LoadFailure({ retry }: { retry: () => void }) {
+  const { t } = useI18n();
+  return (
+    <Panel>
+      <EmptyState
+        icon={Inbox}
+        title={t("rejudge.failed")}
+        action={
+          <Button type="button" variant="outline" onClick={retry}>
+            <RefreshCw size={16} />
+            {t("common.refresh")}
+          </Button>
+        }
+      />
+    </Panel>
+  );
+}
+
+function BatchDetail({ id, refresh }: { id: number; refresh: () => void }) {
+  const { t, locale } = useI18n();
+  const [denied, setDenied] = useState(false);
+  const [cancelReason, setCancelReason] = useState("");
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+  const state = useAuthedData(() => getRejudgeBatch(id, createBrowserApiClient()), {
+    intervalMs,
+    while: ({ batch }) => !denied && processing(batch),
+  });
+
+  async function cancel(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (pending || denied || state.status !== "ready" || !processing(state.data.batch) || state.data.batch.canceledAt)
+      return;
+    if (!cancelReason.trim()) {
+      setError(t("rejudge.needReason"));
+      return;
+    }
+    setPending(true);
+    setError("");
+    try {
+      await cancelRejudgeBatch(id, cancelReason.trim(), createBrowserApiClient());
+      toast.success(t("rejudge.canceled"), { id: "rejudge-canceled" });
+      refresh();
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.status === 403) {
+        setDenied(true);
+        return;
+      }
+      setError(cause instanceof Error ? cause.message : t("rejudge.failed"));
+    } finally {
+      setPending(false);
+    }
+  }
+
+  if (state.status === "loading")
+    return (
+      <Panel className="grid gap-4 p-6">
+        <span className="text-sm text-soj-muted" role="status">
+          {t("status.pending")}
+        </span>
+        <Skeleton className="h-40" />
+      </Panel>
+    );
+  if (denied || state.status !== "ready") {
+    const forbidden = denied || (state.status === "error" && state.httpStatus === 403);
+    return (
+      <Panel className="flex items-center justify-between gap-4 p-6">
+        <p role="alert" className="text-sm text-soj-danger">
+          {t(forbidden ? "rejudge.detailDenied" : "rejudge.detailFailed")}
+        </p>
+        {!forbidden && (
+          <Button variant="outline" onClick={refresh}>
+            <RefreshCw size={16} />
+            {t("common.refresh")}
+          </Button>
+        )}
+      </Panel>
+    );
+  }
+  const { batch, items } = state.data;
+  const progress = batch.totalCount ? Math.min(1, batch.completedCount / batch.totalCount) : 0;
+  return (
+    <section className="grid min-w-0 grid-cols-1 gap-5">
+      <Panel className="grid min-w-0 gap-5 p-6">
+        <header className="flex items-center justify-between gap-4">
+          <div className="grid min-w-0 gap-1">
+            <h2 className="flex items-center gap-2 font-mono text-[13px] text-soj-muted">
+              <Activity size={16} className="text-soj-accent" />#{batch.id}
+            </h2>
+            <p className="text-lg font-semibold wrap-anywhere">{batch.requestReason}</p>
+          </div>
+          <StatusPill tone={rejudgeTone(batch.status)} withDot={processing(batch)}>
+            {t(rejudgeStatusMessageKey(batch.status))}
+          </StatusPill>
+        </header>
+        <div>
+          <div className="mb-2 flex items-center justify-between text-sm">
+            <span className="font-medium">
+              {t("rejudge.progress", { completed: batch.completedCount, total: batch.totalCount })}
+            </span>
+            <NumberFlow
+              className="font-mono text-xl font-semibold text-soj-accent"
+              locales={locale}
+              value={progress}
+              format={{ style: "percent" }}
+            />
+          </div>
+          <div className="h-2 overflow-hidden rounded-full bg-soj-surface-2">
+            <div
+              className="h-full rounded-full bg-soj-accent transition-[width] duration-500"
+              style={{ width: `${progress * 100}%` }}
+            />
+          </div>
+          <dl className="mt-4 flex gap-7 text-[13px] text-soj-muted">
+            <div className="flex items-center gap-2">
+              <dt>{t("rejudgeStatus.failed")}</dt>
+              <dd className="font-mono font-semibold text-soj-danger">{batch.failedCount}</dd>
+            </div>
+            <div className="flex items-center gap-2">
+              <dt>{t("rejudgeStatus.canceled")}</dt>
+              <dd className="font-mono font-semibold">{batch.canceledCount}</dd>
+            </div>
+            <div className="flex items-center gap-2">
+              <UserRound size={14} />
+              <dt>{t("roles.userId")}</dt>
+              <dd className="font-mono">{batch.requestedByUserId}</dd>
+            </div>
+          </dl>
+        </div>
+        {state.stale && (
+          <p role="status" className="text-sm text-soj-warning">
+            {t("common.refreshFailed")}
+          </p>
+        )}
+        <p className="text-[13px] text-soj-muted">
+          {t("rejudge.requested")} <time dateTime={batch.requestedAt}>{contestDate(batch.requestedAt, locale)}</time>
+        </p>
+        {batch.canceledAt && (
+          <p className="text-sm text-soj-muted wrap-anywhere">
+            {t("rejudge.cancelPrompt")} · #{batch.canceledByUserId} · {contestDate(batch.canceledAt, locale)} ·{" "}
+            {batch.cancelReason}
+          </p>
+        )}
+        {processing(batch) && !batch.canceledAt && (
+          <form onSubmit={cancel} className="grid gap-2 border-t border-soj-line pt-4">
+            <div className="flex items-center gap-3">
+              <div className="flex-1">
+                <Input
+                  name="rejudge-cancel-reason"
+                  disabled={pending}
+                  maxLength={500}
+                  aria-label={t("rejudge.cancelPrompt")}
+                  placeholder={t("rejudge.cancelPrompt")}
+                  value={cancelReason}
+                  className="h-10"
+                  onChange={(event) => setCancelReason(event.target.value)}
+                />
+              </div>
+              <Button type="submit" variant="danger" loading={pending}>
+                {!pending && <Ban size={15} />}
+                {t("rejudge.cancel")}
+              </Button>
+            </div>
+            {error && (
+              <p className="text-sm text-soj-danger" role="alert">
+                {error}
+              </p>
+            )}
+          </form>
+        )}
+      </Panel>
+      <Panel variant="flush">
+        <PanelHeader title={t("rejudge.items")} />
+        {items.length === 0 ? (
+          <EmptyState title={t("rejudge.itemsEmpty")} compact />
+        ) : (
+          <div
+            tabIndex={0}
+            role="region"
+            aria-label={t("rejudge.items")}
+            className="max-h-[37dvh] overflow-auto focus-visible:-outline-offset-2"
+          >
+            <Table>
+              <TableHead sticky>
+                <TableRow>
+                  {(["rejudge.submission", "rejudge.attempt", "home.status", "rejudge.updated"] as const).map((key) => (
+                    <TableHeaderCell key={key}>{t(key)}</TableHeaderCell>
+                  ))}
+                </TableRow>
+              </TableHead>
+              <tbody>
+                {items.map((item) => (
+                  <TableRow key={item.attemptId}>
+                    <TableCell className="font-mono">#{item.submissionId}</TableCell>
+                    <TableCell className="font-mono text-soj-muted">#{item.attemptId}</TableCell>
+                    <TableCell>
+                      <StatusPill tone={rejudgeTone(item.status)}>{t(rejudgeStatusMessageKey(item.status))}</StatusPill>
+                    </TableCell>
+                    <TableCell className="wrap-anywhere text-soj-muted">
+                      <time dateTime={item.updatedAt}>{contestDate(item.updatedAt, locale)}</time>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </tbody>
+            </Table>
+          </div>
+        )}
+      </Panel>
+    </section>
   );
 }
 

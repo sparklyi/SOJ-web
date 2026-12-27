@@ -70,8 +70,7 @@ export function defaultAuthoringStep(flow: ProblemAuthoringFlow): AuthoringStepK
 /**
  * 深链里的 `?step=` 优先；非法或缺省时回落到 flow。
  *
- * 建题步只在 `/manage/problems/new` 有意义，编辑态的 stepper 点击或手写
- * `?step=create` 会指向一个没有任何操作的空白面板，因此统一归一到题面步。
+ * 已有题目的基本信息由弹窗展示，旧链接的 `?step=create` 直接打开题面。
  */
 export function resolveAuthoringStep(flow: ProblemAuthoringFlow, requested?: string | null): AuthoringStepKey {
   const step = isAuthoringStepKey(requested) ? requested : defaultAuthoringStep(flow);

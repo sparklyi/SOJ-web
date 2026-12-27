@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { SessionGate } from "@/components/auth/session-gate";
-import { TopNav } from "@/components/layout/top-nav";
+import { PageShell } from "@/components/layout/page-shell";
 import { ContestArenaClient } from "@/features/arena/contest-arena-client";
 
 /**
@@ -19,13 +19,10 @@ export default async function ContestArenaRoute({ params }: { params: Promise<{ 
   }
 
   return (
-    <div className="min-h-dvh text-soj-text">
-      <TopNav />
-      <main className="mx-auto max-w-[1440px] px-4 py-8 sm:px-6 lg:px-8" id="main-content">
-        <SessionGate>
-          <ContestArenaClient contestId={contestId} />
-        </SessionGate>
-      </main>
-    </div>
+    <PageShell>
+      <SessionGate>
+        <ContestArenaClient contestId={contestId} />
+      </SessionGate>
+    </PageShell>
   );
 }

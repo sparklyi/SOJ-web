@@ -1,78 +1,112 @@
 "use client";
 
-import { useState } from "react";
-import { Pagination } from "@/components/ui/pagination";
+import { CollectionTitle, ViewSwitch } from "@/components/soj/collection";
+import NumberFlow from "@number-flow/react";
+import { useState, useTransition } from "react";
+import { History, Inbox, RefreshCw } from "@/components/icons";
+import { toast } from "sonner";
 import { SessionGate } from "@/components/auth/session-gate";
 import { useAuthedData } from "@/components/auth/use-authed-data";
-import { Inbox, Loader } from "lucide-react";
 import { PageShell } from "@/components/layout/page-shell";
+import { useAuth } from "@/components/providers/auth-provider";
 import { useI18n } from "@/components/providers/i18n-provider";
+import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
-import { PageHeader } from "@/components/ui/page-header";
 import { Panel } from "@/components/ui/panel";
-import { Stat, StatDivider, StatGroup } from "@/components/ui/stat";
+import { Skeleton } from "@/components/ui/skeleton";
 import { createBrowserApiClient } from "@/lib/api/client";
+import { ApiError } from "@/lib/api/errors";
 import { listSubmissions } from "./api";
 import { SubmissionList } from "./submission-list";
 
+type Result = Awaited<ReturnType<typeof listSubmissions>>;
+const initialPageSize = 20;
+
 export function SubmissionListClient() {
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(20);
+  const { user } = useAuth();
   return (
     <PageShell>
       <SessionGate>
-        <SubmissionQueue
-          key={`${page}-${pageSize}`}
-          page={page}
-          pageSize={pageSize}
-          onPageChange={setPage}
-          onPageSizeChange={(size) => { setPage(1); setPageSize(size); }}
-        />
+        <SubmissionHistory key={user?.id} />
       </SessionGate>
     </PageShell>
   );
 }
 
-function SubmissionQueue(paging: Omit<React.ComponentProps<typeof Pagination>, "total">) {
+function SubmissionHistory() {
   const { t } = useI18n();
-  const state = useAuthedData(() => listSubmissions(createBrowserApiClient(), { page: paging.page, pageSize: paging.pageSize }));
-  const submissions = state.status === "ready" ? state.data : { items: [], total: 0 };
-  const acceptedCount = submissions.items.filter((item) => item.status === "accepted").length;
-  const inFlightCount = submissions.items.filter((item) => !item.displayState.terminal).length;
+  const initial = useAuthedData(() => listSubmissions(createBrowserApiClient(), { page: 1, pageSize: initialPageSize }));
+  if (initial.status === "loading") return <Skeleton className="h-96" />;
+  if (initial.status !== "ready")
+    return (
+      <Panel>
+        <EmptyState
+          icon={Inbox}
+          title={t("submissions.loading.error")}
+          action={
+            initial.status === "error" && (
+              <Button variant="outline" onClick={initial.retry}>
+                <RefreshCw size={15} />
+                {t("common.refresh")}
+              </Button>
+            )
+          }
+        />
+      </Panel>
+    );
+  return <HistoryTable initial={initial.data} />;
+}
+
+function HistoryTable({ initial }: { initial: Result }) {
+  const { t, locale } = useI18n();
+  const [{ result, page, pageSize }, setPage] = useState({ result: initial, page: 1, pageSize: initialPageSize });
+  const [split, setSplit] = useState(true);
+  const [pending, startTransition] = useTransition();
+
+  function load(next: number, size = pageSize) {
+    if (pending) return;
+    startTransition(async () => {
+      try {
+        const client = createBrowserApiClient();
+        // A refresh can shrink the data set while the operator is on the last page.
+        const data = await listSubmissions(client, { page: next, pageSize: size });
+        const validPage = Math.min(next, Math.max(1, Math.ceil(data.total / size)));
+        const result = validPage === next ? data : await listSubmissions(client, { page: validPage, pageSize: size });
+        setPage({ result, page: validPage, pageSize: size });
+      } catch (error) {
+        if (!(error instanceof ApiError && error.status === 401)) toast.error(t("submissions.loading.error"));
+      }
+    });
+  }
 
   return (
-    <div className="grid gap-6">
-      <PageHeader
-        eyebrow={t("submissions.page.badge")}
-        title={t("submissions.page.title")}
-        description={t("submissions.page.description")}
-        meta={
-          state.status === "ready" ? (
-            <StatGroup>
-              <Stat label={t("submissions.metric.totalRuns")} value={submissions.total} />
-              <StatDivider />
-              <Stat label={t("submissions.metric.accepted")} value={acceptedCount} tone="success" />
-              <StatDivider />
-              <Stat label={t("submissions.metric.inFlight")} value={inFlightCount} tone="accent" />
-            </StatGroup>
-          ) : null
-        }
-      />
-
-      {state.status === "ready" ? (
-        <div>
-          <SubmissionList submissions={submissions.items} />
-          <Pagination {...paging} total={submissions.total} />
+    <div className="grid min-w-0 grid-cols-1 gap-5">
+      <header className="flex items-center justify-between gap-4">
+        <CollectionTitle icon={History} count={<NumberFlow value={result.total} locales={locale} />}>
+          {t("submissions.page.title")}
+        </CollectionTitle>
+        <div className="ml-auto">
+          <ViewSwitch split={split} onChange={setSplit} />
         </div>
-      ) : (
-        <Panel variant="flush">
-          <EmptyState
-            icon={state.status === "loading" ? Loader : Inbox}
-            title={state.status === "loading" ? t("submissions.loading.queue") : t("submissions.loading.unable")}
-            description={state.status === "loading" ? t("submissions.loading.reading") : state.status === "error" ? state.message : t("submissions.loading.error")}
-          />
-        </Panel>
-      )}
+        <Button type="button" variant="outline" onClick={() => load(page)} loading={pending}>
+          {!pending && <RefreshCw size={15} aria-hidden />}
+          {t("common.refresh")}
+        </Button>
+      </header>
+      <div aria-busy={pending} className={pending ? "pointer-events-none opacity-70" : undefined}>
+        <SubmissionList
+          key={`${page}:${pageSize}`}
+          split={split}
+          submissions={result.items}
+          paging={{
+            total: result.total,
+            page,
+            pageSize,
+            onPageChange: (next) => load(next),
+            onPageSizeChange: (size) => load(1, size),
+          }}
+        />
+      </div>
     </div>
   );
 }

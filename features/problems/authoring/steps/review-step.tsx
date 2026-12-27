@@ -1,86 +1,135 @@
 "use client";
 
+import { ArrowRight, CircleCheck, CircleDashed, FileText, ListChecks, Send } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { StatusPill } from "@/components/soj/status-pill";
 import { useAuth } from "@/components/providers/auth-provider";
 import { useI18n } from "@/components/providers/i18n-provider";
-import type { ProblemAuthoringState } from "@/lib/api/types";
+import type { AuthoringStepKey, ProblemAuthoringState } from "@/lib/api/types";
 import { canSubmitProblemReview, publicationStatusMessageKey } from "../publication-status";
+import { StatementContent } from "./statement-preview";
 
 type ReviewStepProps = {
   state: ProblemAuthoringState;
   busy: boolean;
   onSubmit: () => void;
+  onSelect?: (step: AuthoringStepKey) => void;
 };
 
-/** ④ 提审：同时检查提审权限与材料状态。 */
-export function ReviewStep({ state, busy, onSubmit }: ReviewStepProps) {
+export function ReviewStep({ state, busy, onSubmit, onSelect }: ReviewStepProps) {
   const { t } = useI18n();
   const { user, can } = useAuth();
-  const status = state.problem.publicationStatus;
+  const { problem, statement, testcaseSet, blockers } = state;
+  const status = problem.publicationStatus;
   const published = status === "published";
   const reviewPending = status === "in_review";
-  const permitted = can("problem.manage_all") || (user?.id === state.problem.ownerUserId && can("problem.submit_review"));
+  const permitted = can("problem.manage_all") || (user?.id === problem.ownerUserId && can("problem.submit_review"));
   const canSubmit = permitted && canSubmitProblemReview(status, state.publishable);
+  const rows = [
+    { step: "statement", label: t("authoring.step.statement"), value: statement?.content.trim() && t("authoring.stepDone") },
+    {
+      step: "testcase",
+      label: t("authoring.step.testcase"),
+      value: testcaseSet && `#${testcaseSet.id} · ${testcaseSet.sizeBytes} B`,
+    },
+    {
+      step: "testcase",
+      label: t("authoring.cases"),
+      value: testcaseSet?.caseCount ? String(testcaseSet.caseCount) : "",
+    },
+  ] as const;
 
   return (
-    <section className="soj-account-panel grid content-start gap-5 p-5" aria-label={t("authoring.review.heading")}>
-      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-soj-line/55 pb-4">
-        <div>
-          <p className="font-mono text-xs uppercase text-soj-muted">{t("authoring.step.review")}</p>
-          <h2 className="mt-2 text-xl font-semibold text-soj-text">{t("authoring.review.heading")}</h2>
+    <div className="grid min-w-0 items-start gap-5 lg:grid-cols-[minmax(0,1.4fr)_minmax(325px,1fr)]">
+      <section className="soj-panel grid min-w-0 gap-5 p-6">
+        <h2 className="flex items-center gap-2 border-b border-soj-line pb-4 text-lg font-semibold">
+          <FileText size={18} className="text-soj-accent" />
+          {t("authoring.studio.reviewCopy")}
+        </h2>
+        {statement ? (
+          <StatementContent value={statement} />
+        ) : (
+          <p className="text-sm text-soj-muted">{t("authoring.studio.emptyStatement")}</p>
+        )}
+      </section>
+      <section
+        className="soj-panel grid content-start gap-5 p-6 lg:sticky! lg:top-24"
+        aria-label={t("authoring.review.heading")}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="flex items-center gap-2 text-lg font-semibold">
+            <ListChecks size={19} className="text-soj-accent" />
+            {t("authoring.studio.publish")}
+          </h2>
+          <StatusPill tone={published ? "success" : reviewPending || canSubmit ? "accent" : "warning"}>
+            {t(publicationStatusMessageKey(status))}
+          </StatusPill>
         </div>
-        <StatusPill tone={published ? "success" : reviewPending ? "accent" : canSubmit ? "accent" : "warning"}>{t(publicationStatusMessageKey(status))}</StatusPill>
-      </div>
-
-      <dl className="grid gap-3 sm:grid-cols-2" aria-label={t("authoring.review.summary")}>
-        <Summary label={t("authoring.titleLabel")} value={state.problem.title} />
-        <Summary label={t("authoring.details.owner")} value={`#${state.problem.ownerUserId}`} />
-        <Summary label={t("authoring.step.statement")} value={state.statement?.content.trim() ? t("authoring.stepDone") : "—"} />
-        <Summary
-          label={t("authoring.step.testcase")}
-          value={state.testcaseSet ? `#${state.testcaseSet.id}` : "—"}
-        />
-        <Summary
-          label={t("authoring.cases")}
-          value={state.testcaseSet ? `${state.testcaseSet.caseCount} · ${state.testcaseSet.sizeBytes} B` : "—"}
-        />
-      </dl>
-
-      {state.blockers.length > 0 ? (
-        <ul className="grid gap-2" aria-label={t("authoring.publishBlockers")}>
-          {state.blockers.map((blocker) => (
-            <li key={blocker.code} className="rounded-soj-md border border-soj-warning/35 bg-soj-warning/8 px-3 py-3 text-sm text-soj-warning">
-              {blocker.message}
-            </li>
+        <dl className="grid border-t border-soj-line" aria-label={t("authoring.review.summary")}>
+          {rows.map(({ step, label, value }) => (
+            <div
+              key={label}
+              className="flex flex-wrap items-center justify-between gap-2 border-b border-soj-line py-4 text-sm"
+            >
+              <dt className="flex items-center gap-2">
+                {value ? (
+                  <CircleCheck size={16} className="text-soj-success" />
+                ) : (
+                  <CircleDashed size={16} className="text-soj-warning" />
+                )}
+                {label}
+              </dt>
+              <dd>
+                {onSelect ? (
+                  <button
+                    type="button"
+                    className="flex items-center gap-2 text-soj-muted hover:text-soj-accent"
+                    onClick={() => onSelect(step)}
+                  >
+                    {value || t("authoring.studio.goFix")}
+                    <ArrowRight size={14} />
+                  </button>
+                ) : (
+                  value || "—"
+                )}
+              </dd>
+            </div>
           ))}
-        </ul>
-      ) : (
-        <p className="text-sm leading-6 text-soj-muted">{t("authoring.ready")}</p>
-      )}
-
-      <div>
-        {!permitted && !reviewPending && !published ? (
-          <p className="mb-2 text-sm text-soj-warning">{t("authoring.review.permissionRequired")}</p>
-        ) : null}
-        <Button
-          type="button"
-          loading={busy}
-          onClick={onSubmit}
-          disabled={!canSubmit}
-        >
-          {reviewPending ? t("authoring.reviewInProgress") : published ? t("authoring.published") : t("authoring.submitReview")}
+        </dl>
+        {blockers.length > 0 ? (
+          <ul className="grid gap-2" aria-label={t("authoring.publishBlockers")}>
+            {blockers.map(({ code, message, step }) => (
+              <li
+                key={code}
+                className="grid gap-2 rounded-soj-md border border-soj-warning/35 bg-soj-warning/8 px-3 py-3 text-sm text-soj-warning"
+              >
+                {message}
+                {onSelect && step && (step === "statement" || step === "testcase") && (
+                  <button
+                    type="button"
+                    className="inline-flex items-center gap-1 justify-self-start font-medium underline"
+                    onClick={() => onSelect(step)}
+                  >
+                    {t(`authoring.step.${step}`)}
+                    <ArrowRight size={14} />
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          !published &&
+          !reviewPending &&
+          state.publishable && <p className="text-sm leading-6 text-soj-muted">{t("authoring.ready")}</p>
+        )}
+        {!permitted && !reviewPending && !published && (
+          <p className="text-sm text-soj-warning">{t("authoring.review.permissionRequired")}</p>
+        )}
+        <Button type="button" loading={busy} onClick={onSubmit} disabled={!canSubmit}>
+          {!busy && <Send size={16} />}
+          {t(reviewPending ? "authoring.reviewInProgress" : published ? "authoring.published" : "authoring.submitReview")}
         </Button>
-      </div>
-    </section>
-  );
-}
-
-function Summary({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="min-w-0 rounded-soj-md border border-soj-line/50 bg-soj-bg/25 px-3 py-3">
-      <dt className="text-xs text-soj-muted">{label}</dt>
-      <dd className="mt-1 truncate font-mono text-sm text-soj-text">{value}</dd>
+      </section>
     </div>
   );
 }

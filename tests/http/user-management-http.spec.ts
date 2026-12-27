@@ -131,7 +131,7 @@ test("accounts without user.manage cannot reach the user controls", async ({ pag
 test("renaming a filtered user closes the dialog and resetting filters does not reopen it", async ({ page }) => {
   await fixture(page);
   await page.goto("/en/admin/users");
-  await page.getByRole("textbox", { name: "Search", exact: true }).fill("aya-sato");
+  await page.getByRole("searchbox", { name: "Search", exact: true }).fill("aya-sato");
   await page.getByRole("button", { name: "Filter", exact: true }).click();
   await expect(page.locator("tbody tr")).toHaveCount(1);
   await page.getByRole("button", { name: "Manage user" }).click();

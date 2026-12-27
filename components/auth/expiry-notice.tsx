@@ -14,12 +14,12 @@ export function ExpiryNotice() {
 
   return (
     <Dialog open>
-      <DialogContent dismissible={false} className="grid gap-5 p-5">
+      <DialogContent dismissible={false} className="grid gap-5 p-7">
         <header>
           <DialogTitle>{t("auth.expired.title")}</DialogTitle>
           <DialogDescription>{t("auth.expired.resume")}</DialogDescription>
         </header>
-        <AuthForm mode="login" chrome="bare" resumeUserId={user.id} />
+        <AuthForm mode="login" resumeUserId={user.id} />
         <Button variant="ghost" onClick={logout}>{t("auth.expired.leave")}</Button>
       </DialogContent>
     </Dialog>

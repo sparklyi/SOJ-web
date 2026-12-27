@@ -1,43 +1,68 @@
+"use client";
+
 import { type FormEvent, useState } from "react";
+import { CalendarDays, Check } from "@/components/icons";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { Button } from "@/components/ui/button";
+import { DateTimeField } from "@/components/ui/date-time-field";
+import { DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { ContestProblems, type ProblemRow } from "./contest-problems";
 import { createBrowserApiClient } from "@/lib/api/client";
-import type { AdminContest, AdminContestInput, AdminContestUpdate, ContestSummary, ContestVisibility } from "@/lib/api/types";
+import type {
+  AdminContest,
+  AdminContestInput,
+  AdminContestUpdate,
+  ContestSummary,
+  ContestVisibility,
+} from "@/lib/api/types";
 import { parsePositiveId } from "@/lib/domain/id";
 import { createAdminContest, updateAdminContest } from "./api";
 
 const visibilities: ContestVisibility[] = ["public", "private"];
 
-type ProblemRow = { problemId: string; label: string };
-
 type ContestFormProps = {
+  inline?: boolean;
   initial: AdminContest | ContestSummary | null;
   onSaved: (contest: AdminContest) => void;
   onCancel: () => void;
 };
 
-export function ContestForm({ initial, onSaved, onCancel }: ContestFormProps) {
+export function ContestForm({ inline, initial, onSaved, onCancel }: ContestFormProps) {
   const { t } = useI18n();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [title, setTitle] = useState(initial?.title ?? "");
   const [visibility, setVisibility] = useState<ContestVisibility>(initial?.visibility ?? "public");
   const started = initial?.status === "running" || initial?.status === "frozen" || initial?.status === "ended";
-  const [freezeLocked] = useState(() => initial?.status === "frozen" || initial?.status === "ended"
-    || (initial?.status === "running" && Date.parse(initial.freezeAt) <= Date.now()));
+  const [freezeLocked] = useState(
+    () =>
+      initial?.status === "frozen" ||
+      initial?.status === "ended" ||
+      (initial?.status === "running" && Date.parse(initial.freezeAt) <= Date.now()),
+  );
   const [status, setStatus] = useState<"draft" | "published">(initial && initial.status !== "draft" ? "published" : "draft");
   const [startAt, setStartAt] = useState(toLocalInput(initial?.startsAt ?? ""));
   const [endAt, setEndAt] = useState(toLocalInput(initial?.endsAt ?? ""));
   const [freezeAt, setFreezeAt] = useState(toLocalInput(initial?.freezeAt ?? ""));
   const [inviteCode, setInviteCode] = useState("");
   const [problems, setProblems] = useState<ProblemRow[]>(
-    (initial?.problems ?? []).map((problem) => ({ problemId: String(problem.problemId), label: problem.label })),
+    (initial?.problems ?? []).map((problem, id) => ({ id, problemId: String(problem.problemId), label: problem.label })),
   );
   const needsInvite = visibility === "private" && initial?.visibility !== "private";
-  const valid = title.trim() !== "" && (!needsInvite || inviteCode.trim() !== "")
-    && (started || problems.every((row) => parsePositiveId(row.problemId) !== null && row.label.trim() !== ""));
+  const invalidOrder = Boolean(
+    startAt &&
+    endAt &&
+    endAt <= startAt &&
+    (!initial || endAt !== toLocalInput(initial.endsAt) || startAt !== toLocalInput(initial.startsAt)),
+  );
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const valid =
+    !invalidOrder &&
+    title.trim() !== "" &&
+    (!needsInvite || inviteCode.trim() !== "") &&
+    (started || problems.every((row) => parsePositiveId(row.problemId) !== null && row.label.trim() !== ""));
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -80,129 +105,136 @@ export function ContestForm({ initial, onSaved, onCancel }: ContestFormProps) {
     }
   }
 
-  return (
-    <form onSubmit={submit} className="grid gap-4 border-b border-soj-line bg-soj-surface/40 px-4 py-4">
-      <div className="grid gap-3 md:grid-cols-3">
-        <Input name="admin-contest-title" maxLength={255} label={t("admin.contests.titleField")} value={title} onChange={(event) => setTitle(event.target.value)} required />
-        <div className="grid gap-2">
-          <span className="text-sm text-soj-text">{t("admin.contests.visibility")}</span>
-          <Select value={visibility} onValueChange={(value) => setVisibility(value as ContestVisibility)}>
-            <SelectTrigger className="w-full" aria-label={t("admin.contests.visibility")}>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {visibilities.map((value) => (
-                <SelectItem key={value} value={value}>
-                  {value === "private" ? t("authoring.visibility.private") : t("authoring.visibility.public")}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+  const form = (
+    <form onSubmit={submit} className="flex min-h-0 flex-col">
+      <div className="grid min-h-0 gap-6 overflow-auto px-7 py-6">
+        <div className="grid grid-cols-[1.6fr_1fr_1fr] items-end gap-4">
+          <Input
+            maxLength={255}
+            name="admin-contest-title"
+            label={t("admin.contests.titleField")}
+            value={title}
+            onChange={(event) => setTitle(event.target.value)}
+            required
+          />
+          <div className="grid gap-2">
+            <span className="text-sm text-soj-text">{t("admin.contests.visibility")}</span>
+            <Select value={visibility} onValueChange={(value) => setVisibility(value as ContestVisibility)}>
+              <SelectTrigger className="h-11 w-full" aria-label={t("admin.contests.visibility")}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {visibilities.map((value) => (
+                  <SelectItem key={value} value={value}>
+                    {value === "private" ? t("authoring.visibility.private") : t("authoring.visibility.public")}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="grid gap-2">
+            <span className="text-sm text-soj-text">{t("admin.status")}</span>
+            <Select value={status} disabled={started} onValueChange={(value) => setStatus(value as "draft" | "published")}>
+              <SelectTrigger className="h-11 w-full" aria-label={t("admin.status")}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {(["draft", "published"] as const).map((value) => (
+                  <SelectItem key={value} value={value}>
+                    {t(`admin.contestStatus.${value}`)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
         </div>
-        <div className="grid gap-2">
-          <span className="text-sm text-soj-text">{t("admin.status")}</span>
-          <Select value={status} disabled={started} onValueChange={(value) => setStatus(value as "draft" | "published")}>
-            <SelectTrigger className="w-full" aria-label={t("admin.status")}>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {(["draft", "published"] as const).map((value) => (
-                <SelectItem key={value} value={value}>
-                  {t(`admin.contestStatus.${value}`)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+        <div className="grid gap-3 border-t border-soj-line pt-5">
+          <h3 className="flex items-center gap-2 text-[15px] font-semibold">
+            <CalendarDays size={17} className="text-soj-accent" />
+            {t("admin.contests.schedule")}
+          </h3>
+          <div className="grid grid-cols-3 gap-4">
+            <DateTimeField
+              disabled={started}
+              name="admin-contest-start"
+              label={t("admin.contests.startAt")}
+              value={startAt}
+              onChange={setStartAt}
+            />
+            <DateTimeField
+              disabled={freezeLocked}
+              name="admin-contest-freeze"
+              label={t("admin.contests.freezeAt")}
+              value={freezeAt}
+              onChange={setFreezeAt}
+              defaultDate={startAt}
+            />
+            <DateTimeField
+              disabled={initial?.status === "ended"}
+              name="admin-contest-end"
+              label={t("admin.contests.endAt")}
+              value={endAt}
+              onChange={setEndAt}
+              defaultDate={freezeAt || startAt}
+            />
+          </div>
+          {invalidOrder && (
+            <p role="alert" className="text-sm text-soj-danger">
+              {t("admin.contests.invalidOrder")}
+            </p>
+          )}
         </div>
-        <Input
-          name="admin-contest-start"
-          disabled={started}
-          type="datetime-local"
-          label={t("admin.contests.startAt")}
-          value={startAt}
-          onChange={(event) => setStartAt(event.target.value)}
-          required
-        />
-        <Input
-          name="admin-contest-end"
-          disabled={initial?.status === "ended"}
-          type="datetime-local"
-          label={t("admin.contests.endAt")}
-          value={endAt}
-          onChange={(event) => setEndAt(event.target.value)}
-          required
-        />
-        <Input
-          name="admin-contest-freeze"
-          disabled={freezeLocked}
-          type="datetime-local"
-          label={t("admin.contests.freezeAt")}
-          value={freezeAt}
-          onChange={(event) => setFreezeAt(event.target.value)}
-          required
-        />
         <Input
           name="admin-contest-invite"
-          disabled={visibility !== "private"}
           required={needsInvite}
+          disabled={visibility !== "private"}
           autoComplete="off"
           label={t("admin.contests.inviteCode")}
           value={inviteCode}
           onChange={(event) => setInviteCode(event.target.value)}
         />
+        <ContestProblems disabled={started} rows={problems} onChange={setProblems} />
       </div>
-
-      <fieldset disabled={started} className="grid gap-2">
-        <span className="text-sm text-soj-text">{t("admin.contests.problems")}</span>
-        {problems.map((row, index) => (
-          <div key={index} className="flex items-end gap-2">
-            <Input
-              name={`admin-contest-problem-${index}`}
-              inputMode="numeric"
-              error={row.problemId && parsePositiveId(row.problemId) === null ? t("manage.contests.invalidProblemId") : undefined}
-              required
-              label={t("admin.contests.problemId")}
-              value={row.problemId}
-              onChange={(event) =>
-                setProblems((current) => current.map((item, itemIndex) => (itemIndex === index ? { ...item, problemId: event.target.value } : item)))
-              }
-            />
-            <Input
-              name={`admin-contest-label-${index}`}
-              maxLength={16}
-              required
-              label={t("admin.contests.label")}
-              value={row.label}
-              onChange={(event) =>
-                setProblems((current) => current.map((item, itemIndex) => (itemIndex === index ? { ...item, label: event.target.value } : item)))
-              }
-            />
-            <Button
-              type="button"
-              variant="ghost"
-              onClick={() => setProblems((current) => current.filter((_, itemIndex) => itemIndex !== index))}
-            >
-              {t("admin.contests.removeProblem")}
-            </Button>
-          </div>
-        ))}
-        <div>
-          <Button type="button" variant="outline" size="sm" onClick={() => setProblems((current) => [...current, { problemId: "", label: "" }])}>
-            {t("admin.contests.addProblem")}
-          </Button>
-        </div>
-      </fieldset>
-
-      {error ? <p role="alert" className="text-sm text-soj-danger">{error}</p> : null}
-      <div className="flex items-center gap-2">
-        <Button type="submit" disabled={!valid} loading={saving}>
-          {t("admin.contests.save")}
-        </Button>
-        <Button type="button" variant="ghost" disabled={saving} onClick={onCancel}>
+      <div className="flex shrink-0 items-center justify-end gap-3 border-t border-soj-line bg-soj-surface/55 px-7 py-4">
+        {error && (
+          <p className="mr-auto text-sm text-soj-danger" role="alert">
+            {error}
+          </p>
+        )}
+        <Button type="button" variant="outline" disabled={saving} onClick={onCancel}>
           {t("admin.contests.cancel")}
+        </Button>
+        <Button type="submit" loading={saving} disabled={!valid}>
+          {!saving && <Check size={16} />}
+          {t("admin.contests.save")}
         </Button>
       </div>
     </form>
+  );
+
+  const timeZone = t("admin.contests.timeZone", { zone });
+  if (inline)
+    return (
+      <>
+        <p className="px-7 pt-6 text-sm text-soj-muted">{timeZone}</p>
+        {form}
+      </>
+    );
+  return (
+    <DialogContent
+      className="flex w-[min(920px,93vw)] flex-col overflow-hidden"
+      dismissible={!saving}
+      onEscapeKeyDown={(event) => {
+        if (saving) event.preventDefault();
+      }}
+      onInteractOutside={(event) => event.preventDefault()}
+    >
+      <div className="shrink-0 border-b border-soj-line px-7 py-5">
+        <DialogTitle className="text-2xl">{t(initial ? "admin.contests.editTitle" : "admin.contests.create")}</DialogTitle>
+        <DialogDescription className="mt-1">{timeZone}</DialogDescription>
+      </div>
+      {form}
+    </DialogContent>
   );
 }
 

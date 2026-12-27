@@ -27,7 +27,7 @@ export function MetricFeed({ items, className }: { items: MetricFeedItem[]; clas
       {items.map((item) => (
         <div key={item.id} className="soj-feed-row">
           <dt className="text-sm text-soj-muted">{item.label}</dt>
-          <dd className={cn("font-mono text-sm tabular-nums", toneClass[item.tone ?? "neutral"])}>{item.value}</dd>
+          <dd className={cn("text-right text-sm font-medium wrap-anywhere tabular-nums", toneClass[item.tone ?? "neutral"])}>{item.value}</dd>
         </div>
       ))}
     </dl>

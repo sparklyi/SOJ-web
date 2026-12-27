@@ -6,7 +6,7 @@ import { ReviewWorkspace } from "@/features/problems/review/review-workspace";
 import type { AuthoringProblem, ProblemAuthoringState } from "@/lib/api/types";
 import type { Permission } from "@/lib/auth/permissions";
 
-const problems = vi.hoisted(() => ({ reviewQueue: vi.fn(), reviewEvents: vi.fn(), decideReview: vi.fn() }));
+const problems = vi.hoisted(() => ({ reviewQueue: vi.fn(), get: vi.fn(), reviewEvents: vi.fn(), decideReview: vi.fn() }));
 vi.mock("@/lib/api/client", () => ({ createBrowserApiClient: () => ({ problems }) }));
 vi.mock("@/components/layout/top-nav", () => ({ TopNav: () => null }));
 vi.mock("@/components/providers/auth-provider", () => ({
@@ -34,6 +34,7 @@ function renderStep(ownerUserId: number) {
 function renderQueue(...items: AuthoringProblem[]) {
   problems.reviewQueue.mockResolvedValueOnce({ items, total: items.length }).mockResolvedValue({ items: [], total: 0 });
   problems.reviewEvents.mockResolvedValue([]);
+  problems.get.mockResolvedValue({ content: "Review this statement", samples: [] });
   render(<I18nProvider locale="en"><ReviewWorkspace /></I18nProvider>);
 }
 

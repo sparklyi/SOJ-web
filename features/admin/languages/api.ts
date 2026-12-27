@@ -5,8 +5,9 @@ export async function listAdminLanguages(
   page = 1,
   pageSize = 20,
   client: ApiClient = createApiClient(),
+  enabled?: boolean,
 ): Promise<PageResult<JudgeLanguage>> {
-  return client.admin.languages.list({ page, pageSize });
+  return client.admin.languages.list({ page, pageSize, enabled });
 }
 
 export async function updateAdminLanguage(

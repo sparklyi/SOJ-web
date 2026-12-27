@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { PageShell } from "@/components/layout/page-shell";
 import { getProblem } from "@/features/problems/api";
 import { ProblemDetailView } from "@/features/problems/problem-detail-view";
+import { parseProblemFilter, problemHref } from "@/lib/domain/problem";
 import { isNotFoundError } from "@/lib/api/errors";
 
 /**
@@ -43,7 +44,10 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   }
 }
 
-export default async function ProblemDetailPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function ProblemDetailPage({ params, searchParams }: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const { id } = await params;
   const problemId = Number(id);
 
@@ -51,11 +55,11 @@ export default async function ProblemDetailPage({ params }: { params: Promise<{ 
     notFound();
   }
 
-  const problem = await loadProblemOrNotFound(problemId);
+  const [problem, query] = await Promise.all([loadProblemOrNotFound(problemId), searchParams]);
 
   return (
-    <PageShell>
-      <ProblemDetailView problem={problem} />
+    <PageShell className="py-6">
+      <ProblemDetailView problem={problem} returnHref={problemHref(parseProblemFilter(query))} />
     </PageShell>
   );
 }

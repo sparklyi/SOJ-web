@@ -19,11 +19,13 @@ export const rbacMessages = {
   "review.title": { en: "Problem review", "zh-CN": "题目审核" },
   "review.description": {
     en: "Approve problems waiting in the review queue or send them back to the author with a reason.",
-    "zh-CN": "审核队列中的题目：通过发布，或附上原因退回作者修改。",
+    "zh-CN": "阅读题面与样例，核对修改记录，再决定发布或退回。",
   },
   "review.queue": { en: "Review queue", "zh-CN": "审核队列" },
   "review.queueEmpty": { en: "No problems are waiting for review.", "zh-CN": "当前没有等待审核的题目。" },
   "review.selectPrompt": { en: "Select a problem from the queue to review it.", "zh-CN": "从队列中选择一道题目开始审核。" },
+  "review.noStatement": { en: "No statement has been saved for this problem.", "zh-CN": "这道题暂时没有已保存的题面。" },
+  "review.samples": { en: "Samples · {count}", "zh-CN": "样例 · {count}" },
   "review.events": { en: "Review history", "zh-CN": "审核记录" },
   "review.eventsEmpty": { en: "No review events recorded yet.", "zh-CN": "暂无审核记录。" },
   "review.comment": { en: "Comment", "zh-CN": "审核意见" },
@@ -41,8 +43,8 @@ export const rbacMessages = {
 
   "rejudge.title": { en: "Rejudge batches", "zh-CN": "重测批次" },
   "rejudge.description": {
-    en: "Re-run judging for every terminal submission of a problem or an ended contest.",
-    "zh-CN": "对某道题目的全部终止状态提交，或某场已结束比赛的全部提交重新评测。",
+    en: "Rejudge eligible practice submissions for one problem or entries from a finished contest.",
+    "zh-CN": "重测已完成评测的练习提交，或为已结束的比赛发起重测。",
   },
   "rejudge.batches": { en: "Batches", "zh-CN": "批次" },
   "rejudge.contestDescription": {

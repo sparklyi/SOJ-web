@@ -20,6 +20,8 @@ const config: Config = {
           muted: "rgb(var(--soj-text-muted) / <alpha-value>)",
           faint: "rgb(var(--soj-text-faint) / <alpha-value>)",
           accent: "rgb(var(--soj-accent) / <alpha-value>)",
+          solar: "rgb(var(--soj-solar) / <alpha-value>)",
+          action: "rgb(var(--soj-action) / <alpha-value>)",
           success: "rgb(var(--soj-success) / <alpha-value>)",
           warning: "rgb(var(--soj-warning) / <alpha-value>)",
           danger: "rgb(var(--soj-danger) / <alpha-value>)",
@@ -27,10 +29,10 @@ const config: Config = {
         },
       },
       borderRadius: {
-        "soj-sm": "4px",
-        "soj-md": "6px",
-        "soj-lg": "8px",
-        "soj-xl": "10px",
+        "soj-sm": "var(--radius-soj-sm)",
+        "soj-md": "var(--radius-soj-md)",
+        "soj-lg": "var(--radius-soj-lg)",
+        "soj-xl": "var(--radius-soj-xl)",
       },
       fontFamily: {
         // 展示字：标题、大数字、品牌字。中文没有 Web 字体，靠系统字体接管，

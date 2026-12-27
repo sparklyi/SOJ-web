@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { parsePositiveId } from "@/lib/domain/id";
 import { SessionGate } from "@/components/auth/session-gate";
-import { TopNav } from "@/components/layout/top-nav";
+import { PageShell } from "@/components/layout/page-shell";
 import { ContestWorkspaceClient } from "@/features/contests/workspace/contest-workspace-client";
 
 /**
@@ -20,13 +20,10 @@ export default async function ContestProblemRoute({ params }: { params: Promise<
   }
 
   return (
-    <div className="min-h-dvh text-soj-text">
-      <TopNav />
-      <main className="mx-auto max-w-[1440px] px-4 py-8 sm:px-6 lg:px-8" id="main-content">
-        <SessionGate>
-          <ContestWorkspaceClient contestId={contestId} problemId={parsedProblemId} />
-        </SessionGate>
-      </main>
-    </div>
+    <PageShell className="py-6">
+      <SessionGate>
+        <ContestWorkspaceClient contestId={contestId} problemId={parsedProblemId} />
+      </SessionGate>
+    </PageShell>
   );
 }

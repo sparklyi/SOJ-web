@@ -1,28 +1,6 @@
 import { expect, test, type Locator } from "@playwright/test";
 
-/**
- * 首页契约。
- *
- * 首页是**展台**：陈述这个站是什么、有多大，然后把人送进产品。
- * 它不是数据入口，不是产品说明书，也不是站内数据的目录。
- *
- * 本文件 2026-09-20 第三次重写（首页从「展台 + 构成铭牌 + 加入我们」三块
- * 收成「展台 + 加入我们」两块，字标从自绘 SVG 改成排字锁定式，
- * 加入我们改居中并去掉页签）。相对上一版**改掉的断言**：
- *   · 删掉：构成铭牌那一段的三条断言（难度构成 / 支持语言 / 专题）。
- *     被测对象整块不存在了。
- *   · 删掉：铭牌上「Contests」这一条 —— 比赛场次不再显示。
- *   · 改掉：加入我们原来是「页签 + 一张表单」，现在是「页脚切换」，
- *     所以 `getByRole("tab", …)` 换成页脚按钮；并新增两条几何断言
- *     （居中）与一条文本断言（全大写）。
- * 这些都在当面向用户说明过，不是把旧断言偷偷改绿。
- *
- * 2026-09-23 改的是**被测对象的取值**，断言结构一条没动：站名由 SOJ 改为 Sundial，
- * 下面原先钉 `/SOJ/` 的无障碍名匹配跟着换成 `/Sundial/`——正则仍然只钉站名打头。
- * （同日试过的**双语锁定式**当天撤回，原因记在 smoke.spec.ts；锁定式仍是两级
- * 「名字 + 品类」，名字那一级只有一段，中文名不进字标。）
- */
-
+// 首页介绍站点和规模，提供题库、练习场与就地注册入口。
 test("the homepage is a plinth, not a catalogue of other pages", async ({ page }) => {
   await page.goto("/");
 
@@ -37,7 +15,7 @@ test("the homepage is a plinth, not a catalogue of other pages", async ({ page }
   // 「我的提交」是**我的**东西，收在账号菜单里；未登录时主导航里不该有它。
   await expect(primaryNav.getByRole("link", { name: "My submissions" })).toHaveCount(0);
 
-  // 铭牌：站级数字回答「这站有多大、我用得上吗」，并只给一个出口。
+  // 铭牌：站级数字回答「这站有多大、我用得上吗」。
   const plinth = page.getByRole("region", { name: /Sundial/ });
   await expect(plinth.getByText("Problems", { exact: true })).toBeVisible();
   await expect(plinth.getByText("Submissions", { exact: true })).toBeVisible();
@@ -53,8 +31,7 @@ test("the join block is centred, uppercase, and opens the auth dialog in place",
 
   const join = page.getByRole("region", { name: "Join us" });
 
-  // 显示词必须是全大写。它曾经是「Join us」（首字母大写），
-  // 在高字号下小写字母会被 x-height 拉得软塌，而且和上下两句陈述句分不开。
+  // 英文加入入口的字标采用全大写。
   const invite = join.locator("button > span").last();
   await expect(invite).toHaveText("JOIN US");
 
@@ -118,8 +95,12 @@ async function labelReadability(locator: Locator) {
     };
 
     const foreground = toRgb(getComputedStyle(el).color);
-    // 首页的标签直接坐在页面底色上（这一页没有面板），所以取根元素的背景即可。
-    const background = toRgb(getComputedStyle(document.documentElement).backgroundColor);
+    // 主按钮有实色背景。透明文字标签则使用最近一层实际绘制的底色。
+    let surface = el;
+    while (surface.parentElement && getComputedStyle(surface).backgroundColor === "rgba(0, 0, 0, 0)") {
+      surface = surface.parentElement;
+    }
+    const background = toRgb(getComputedStyle(surface).backgroundColor);
     const [hi, lo] =
       luminance(foreground) > luminance(background)
         ? [luminance(foreground), luminance(background)]
@@ -132,28 +113,32 @@ async function labelReadability(locator: Locator) {
   });
 }
 
-test("the homepage labels stay above the readability line", async ({ page }) => {
-  await page.goto("/");
+for (const theme of ["light", "dark"] as const) {
+  test(`the homepage labels stay readable in ${theme} mode`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: theme });
+    await page.goto("/");
+    await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
 
-  const plinth = page.getByRole("region", { name: /Sundial/ });
-  const join = page.getByRole("region", { name: "Join us" });
+    const plinth = page.getByRole("region", { name: /Sundial/ });
+    const join = page.getByRole("region", { name: "Join us" });
 
-  // 铭牌上的三个标签 + 收束句 + 出口链接：这些字都不大，
-  // 而它们恰恰是「说明那些大数字是什么」「点了会去哪」的字。
-  const labels: Array<[string, Locator]> = [
-    ["Problems", plinth.getByText("Problems", { exact: true })],
-    ["Submissions", plinth.getByText("Submissions", { exact: true })],
-    ["Languages (plinth)", plinth.getByText("Languages", { exact: true })],
-    ["statement", join.getByText("Think in algorithms. Prove every answer.")],
-    ["explore link", plinth.getByRole("link", { name: "Explore problems" })],
-  ];
+    // 铭牌上的三个标签 + 收束句 + 出口链接：这些字都不大，
+    // 而它们恰恰是「说明那些大数字是什么」「点了会去哪」的字。
+    const labels: Array<[string, Locator]> = [
+      ["Problems", plinth.getByText("Problems", { exact: true })],
+      ["Submissions", plinth.getByText("Submissions", { exact: true })],
+      ["Languages (plinth)", plinth.getByText("Languages", { exact: true })],
+      ["statement", join.getByText("Think in algorithms. Prove every answer.")],
+      ["explore link", plinth.getByRole("link", { name: "Explore problems" })],
+    ];
 
-  for (const [name, locator] of labels) {
-    const { ratio, size } = await labelReadability(locator);
-    expect(ratio, `「${name}」的对比度只有 ${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(4.5);
-    expect(size, `「${name}」的字号只有 ${size}px`).toBeGreaterThanOrEqual(13);
-  }
-});
+    for (const [name, locator] of labels) {
+      const { ratio, size } = await labelReadability(locator);
+      expect(ratio, `「${name}」的对比度只有 ${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(4.5);
+      expect(size, `「${name}」的字号只有 ${size}px`).toBeGreaterThanOrEqual(13);
+    }
+  });
+}
 
 /**
  * 回归护栏：首页不做「目录」、不讲「常识」、也不摆「清单」。

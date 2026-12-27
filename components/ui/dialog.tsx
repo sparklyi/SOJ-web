@@ -1,7 +1,7 @@
 "use client";
 
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { X } from "lucide-react";
+import { X } from "@/components/icons";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { cn } from "@/lib/ui/cn";
 
@@ -13,7 +13,7 @@ export function DialogContent({ className, children, dismissible = true, ...prop
 
   return (
     <DialogPrimitive.Portal>
-      <DialogPrimitive.Overlay className="fixed inset-0 z-40 bg-soj-bg/85 backdrop-blur-md" />
+      <DialogPrimitive.Overlay className="soj-overlay fixed inset-0 z-40" />
       {/*
         面板外观（底色 / 描边 / 阴影 / 圆角）整体归 `.soj-sheet` 一个类，
         定位与尺寸才走工具类——两类样式各管各的属性，不存在谁覆盖谁。

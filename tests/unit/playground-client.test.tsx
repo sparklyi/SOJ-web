@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 import { I18nProvider } from "@/components/providers/i18n-provider";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import { starterSource } from "@/components/soj/code-workspace";
 import { PlaygroundClient } from "@/features/playground/playground-client";
 import { createTranslator } from "@/lib/i18n/translate";
@@ -15,15 +16,7 @@ const languagesList = vi.fn();
 
 const previousApiMode = process.env.NEXT_PUBLIC_SOJ_API_MODE;
 
-vi.mock("@uiw/react-codemirror", () => ({
-  default: (props: { value: string; onChange: (value: string) => void; "aria-label"?: string }) => (
-    <textarea
-      aria-label={props["aria-label"]}
-      value={props.value}
-      onChange={(event) => props.onChange(event.target.value)}
-    />
-  ),
-}));
+vi.mock("@uiw/react-codemirror", () => import("./helpers/code-editor"));
 
 // 同 CodeMirror 的处理：Radix Select 在 jsdom 里靠 pointer 事件展开，
 // 这里换成等价的原生 select，但保留 value / onValueChange 契约。
@@ -62,7 +55,7 @@ vi.mock("@/lib/api/client", () => ({
 }));
 
 function renderWithLocale(ui: ReactNode) {
-  return render(<I18nProvider locale="en">{ui}</I18nProvider>);
+  return render(<I18nProvider locale="en">{ui}</I18nProvider>, { wrapper: TooltipProvider });
 }
 
 function seedDraft(languageId: number, sourceCode: string, stdin = "") {

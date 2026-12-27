@@ -388,6 +388,7 @@ export function createHttpAdapter(options: HttpAdapterOptions = {}): ApiClient {
             page: filter.page ?? 1,
             page_size: filter.pageSize ?? 100,
             contest_id: filter.contestId,
+            user_id: filter.userId,
           },
         });
         return { items: data.items.map(mapSubmissionSummary), total: data.total };

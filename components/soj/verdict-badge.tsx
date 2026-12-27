@@ -1,35 +1,35 @@
 "use client";
 
 import type { JudgeStatus } from "@/lib/api/types";
-import { verdictLabels } from "@/lib/domain/submission";
+import { Ban, CircleCheck, CircleX, Clock3, Snowflake, Timer, TriangleAlert } from "@/components/icons";
+import { getSubmissionDisplayState, verdictLabel, type SubmissionTone } from "@/lib/domain/submission";
 import { StatusPill } from "./status-pill";
 
-type VerdictTone = "neutral" | "accent" | "success" | "warning" | "danger" | "info";
-
-const tones: Record<JudgeStatus, VerdictTone> = {
-  queued: "neutral",
-  frozen: "info",
-  running: "accent",
-  accepted: "success",
-  wrong_answer: "danger",
-  runtime_error: "danger",
-  compile_error: "warning",
-  time_limit: "warning",
-  memory_limit: "warning",
-  output_limit: "warning",
-  canceled: "neutral",
-  system_error: "danger",
+const icons = {
+  queued: Clock3,
+  frozen: Snowflake,
+  running: Timer,
+  accepted: CircleCheck,
+  wrong_answer: CircleX,
+  runtime_error: CircleX,
+  compile_error: TriangleAlert,
+  time_limit: Timer,
+  memory_limit: TriangleAlert,
+  output_limit: TriangleAlert,
+  canceled: Ban,
+  system_error: TriangleAlert,
 };
 
-type VerdictBadgeProps = {
-  status: JudgeStatus;
-};
-
-export function VerdictBadge({ status }: VerdictBadgeProps) {
-  return <StatusPill tone={tones[status] ?? "neutral"}>{verdictLabels[status] ?? status}</StatusPill>;
+export function VerdictBadge({ status }: { status: JudgeStatus }) {
+  const Icon = icons[status] ?? TriangleAlert;
+  return (
+    <StatusPill tone={getSubmissionDisplayState(status).tone} className="border-transparent text-[13px]">
+      <Icon size={14} aria-hidden />{verdictLabel(status)}
+    </StatusPill>
+  );
 }
 
-const textTone: Record<VerdictTone, string> = {
+const textTone: Record<SubmissionTone, string> = {
   neutral: "text-soj-muted",
   accent: "text-soj-accent",
   success: "text-soj-success",
@@ -38,13 +38,13 @@ const textTone: Record<VerdictTone, string> = {
   info: "text-soj-info",
 };
 
-const surfaceTone: Record<VerdictTone, string> = {
+const surfaceTone: Record<SubmissionTone, string> = {
   neutral: "border-soj-line bg-soj-bg/45",
-  accent: "border-soj-accent/40 bg-soj-accent/10",
-  success: "border-soj-success/40 bg-soj-success/10",
-  warning: "border-soj-warning/40 bg-soj-warning/10",
-  danger: "border-soj-danger/40 bg-soj-danger/10",
-  info: "border-soj-info/40 bg-soj-info/10",
+  accent: "border-soj-accent/25 bg-soj-accent/6",
+  success: "border-soj-success/25 bg-soj-success/6",
+  warning: "border-soj-warning/25 bg-soj-warning/6",
+  danger: "border-soj-danger/25 bg-soj-danger/6",
+  info: "border-soj-info/25 bg-soj-info/6",
 };
 
 /**
@@ -55,10 +55,10 @@ const surfaceTone: Record<VerdictTone, string> = {
  * 它应当自己带着颜色说话。
  */
 export function VerdictHeadline({ status, className }: { status: JudgeStatus; className?: string }) {
-  return <span className={`font-semibold ${textTone[tones[status] ?? "neutral"]} ${className ?? ""}`}>{verdictLabels[status] ?? status}</span>;
+  return <span className={`font-semibold ${textTone[getSubmissionDisplayState(status).tone]} ${className ?? ""}`}>{verdictLabel(status)}</span>;
 }
 
 /** 与判定同色调的底板类，供结果卡/详情页把结论框起来。 */
 export function verdictSurfaceClass(status: JudgeStatus): string {
-  return surfaceTone[tones[status] ?? "neutral"];
+  return surfaceTone[getSubmissionDisplayState(status).tone];
 }

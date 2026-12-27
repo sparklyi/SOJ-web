@@ -1,68 +1,43 @@
 "use client";
 
+import { LogOut, Moon, Sun } from "@/components/icons";
+import { useLinkStatus } from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useRef } from "react";
-import { canOpenAdmin } from "@/features/admin/modules";
-import { canOpenManage } from "@/features/manage/modules";
+import { useAppearance } from "./use-appearance";
+import { canOpenAdmin, visibleAdminModules } from "@/features/admin/modules";
+import { canOpenManage, visibleManageModules } from "@/features/manage/modules";
 import { LanguageSwitcher } from "@/components/i18n/language-switcher";
-import { LocalizedLink } from "@/components/i18n/localized-link";
+import { LocalizedLink, useGuardedNavigation } from "@/components/i18n/localized-link";
 import { useAuth } from "@/components/providers/auth-provider";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { SundialMark } from "@/components/soj/sundial-mark";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { buttonVariants } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { unlocalizePath } from "@/lib/i18n/routing";
 import { cn } from "@/lib/ui/cn";
-
-/**
- * 主导航只放「场所」，而且只放真的存在的场所。
- *
- * 首页 / 题库 / 练习场 / 比赛 —— 这四个是站内的目的地，任何访客都可能去。
- * 练习场放在题库之后、比赛之前：它的门槛与题库同档（入口公开），
- * 但比比赛轻——比赛是有日程的"事件"，练习场是随时可去的"场所"。
- * 「提交记录」不在这里：它是**我的**东西（我的提交、我的设置），
- * 不是站内的一个场所；未登录的人点进去只会看到一个空页面。
- * 所以它和设置、退出一起收进右上角的账号菜单。
- *
- * 关于「排行榜」：OJ 的顶级导航通常有它，但这个站**没有全局积分模型**——
- * 唯一的榜单是单场比赛的排行榜，入口在每场比赛里。
- * 排行榜要成立就得有一套全站用户积分/rating，那是新功能而不是导航整理；
- * 拿三五条编出来的数据撑一个「全局排行榜」，只会多出一个一眼假出来的页面。
- * 所以这里不放。等真的有了全站积分，再加这一项才有意义。
- */
-const navItems = [
-  { href: "/", labelKey: "nav.home" },
-  { href: "/problems", labelKey: "nav.problems" },
-  { href: "/playground", labelKey: "nav.playground" },
-  { href: "/contests", labelKey: "nav.contests" },
-] as const;
+import { CommandMenu } from "./command-menu";
+import { accountPages, admin, guestPages, mainPages, workbench } from "./navigation";
+import styles from "./top-nav.module.css";
+import { moduleIcons } from "./module-icons";
 
 export function TopNav() {
-  const pathname = usePathname() ?? "/";
+  const path = unlocalizePath(usePathname() ?? "/");
   const router = useRouter();
-  const navRef = useRef<HTMLElement>(null);
+  const guard = useGuardedNavigation();
   const { status, user, can, logout } = useAuth();
   const { localize, t } = useI18n();
-  const authenticatedUser = status === "authenticated" ? user : null;
-  const isAuthenticated = authenticatedUser !== null;
-  const canOpenWorkbench = canOpenManage((permission) => can(permission));
-  const canOpenAdminConsole = canOpenAdmin((permission) => can(permission));
-  // 出题 / 审核 / 重测收敛为一条工作台入口：三张卡片由 /manage 按注册表权限过滤。
-  // 比赛内裁决与管理仍留在比赛页——contest-scoped 角色无法在全局导航里枚举。
-  const visibleItems = [
-    ...navItems,
-    ...(canOpenWorkbench ? [{ href: "/manage", labelKey: "nav.workbench" as const }] : []),
-    ...(canOpenAdminConsole ? [{ href: "/admin", labelKey: "nav.admin" as const }] : []),
+  const account = status === "authenticated" ? user : null;
+  // The palette and the header must expose exactly the same permitted destinations.
+  const pages = [
+    ...mainPages,
+    ...(canOpenManage(can) ? [workbench] : []),
+    ...(canOpenAdmin(can) ? [admin] : []),
   ];
-  const currentPathname = unlocalizePath(pathname);
-  const activeHref = visibleItems.find((item) => currentPathname === item.href || (item.href !== "/" && currentPathname.startsWith(`${item.href}/`)))?.href ?? "/";
 
-  useEffect(() => {
-    const activeLink = navRef.current?.querySelector<HTMLAnchorElement>(`a[data-href="${activeHref}"]`);
-    if (typeof activeLink?.scrollIntoView === "function") {
-      activeLink.scrollIntoView({ block: "nearest", inline: "center" });
-    }
-  }, [activeHref]);
+  const shortcuts = [
+    ...visibleManageModules(can),
+    ...visibleAdminModules(can),
+  ].map(({ labelKey, path, key }) => ({ labelKey, href: path, icon: moduleIcons[key] }));
 
   async function handleLogout() {
     try {
@@ -72,113 +47,70 @@ export function TopNav() {
     }
   }
 
-  const accountLabel = isAuthenticated
-    ? t("nav.account.openAuthenticated", { name: authenticatedUser.displayName })
-    : "";
-  const accountInitials = isAuthenticated
-    ? initialsFor(authenticatedUser.displayName || authenticatedUser.handle)
-    : "";
-
   return (
-    <header className="sticky top-0 z-40 border-b border-soj-line/70 bg-soj-bg/82 backdrop-blur-xl">
-      {/* 390px 下横向预算本来就满（导航内容 332px，给它剩不到 70px）。品类词
-          「Online Judge」比站名还宽 27px，所以最窄档必须把行间距收回来补给它——
-          `gap-2 sm:gap-5`。一行里 3 个 gap，20px 时共占 60px，收到 8px 还回 36px。 */}
-      <div className="mx-auto flex h-[68px] max-w-[1440px] items-center gap-2 px-4 sm:gap-5 sm:px-6 lg:px-8">
-        <LocalizedLink
-          href="/"
-          className="group flex shrink-0 items-center gap-3 rounded-soj-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-soj-accent"
-        >
-          {/* 标记是日晷晷面（几何与取舍见 components/soj/sundial-mark.tsx）。
-              它替代的是原来「三根递增的柱子」——那组柱子画的是榜单与爬升，
-              是 SOJ 时代的语义，跟站名已经没有关系了。
-              方框从 28 放到 30：字形取 22px 才读得出（见 sundial-mark.tsx 的笔宽说明），
-              而 22px 的字形塞进 28px 方框只剩 2px 余量，环会贴上边框。
-              30 是「环与边框之间还留着 3px」的最小值，不是随手挑的。 */}
-          <span className="soj-inset-light grid h-[30px] w-[30px] shrink-0 place-items-center rounded-soj-sm border border-soj-line bg-soj-surface transition-colors group-hover:border-soj-line-strong">
-            <SundialMark />
-          </span>
-          {/* 品牌锁定式：站名 + 品类词，两行，**两行都始终可见**。
-              2026-09-23 之前品类词是第二行一条 12px mono 大写小字，且带 `hidden sm:block`——
-              640px 以下整条被藏掉（实测 390px 视口下它的盒子是 0×0），头部只剩 `Sundial`，
-              读者看不出这是个什么站。它用的还是 eyebrow 那套处理（等宽 / 大写 / 大字距），
-              而 eyebrow 在视觉语言里是「段落名、单位、刻度」的标记，不是名字的一部分。
-              现在它跟着站名走 display 字体、去掉大写，靠字号与颜色拉开层级——
-              与首页 h1 的锁定式同一套做法。
-              不并成同一行：390px 下头部横向已经榨干（导航只剩 62px，本身还带 overflow-x-auto），
-              并成一行会先把主导航挤没。 */}
-          <span className="grid leading-none">
-            <span className="font-display text-[15px] font-semibold tracking-[0.06em] text-soj-text">Sundial</span>
-            <span className="mt-1 font-display text-xs font-medium tracking-[0.08em] text-soj-muted">{t("nav.brandTagline")}</span>
-          </span>
+    <header className={styles.header}>
+      <a href="#main-content" className={styles.skip}>{t("nav.skip")}</a>
+      <div className={cn("soj-container", styles.bar)}>
+        <LocalizedLink href="/" className={styles.brand}>
+          <SundialMark size={38} />
+          <span>Sundial</span>
+          <span className="sr-only">{t("nav.brandTagline")}</span>
         </LocalizedLink>
-        <nav ref={navRef} aria-label={t("nav.primary")} className="min-w-0 flex-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          <ul className="flex min-w-max items-center gap-1">
-            {visibleItems.map((item) => (
-              <li key={item.href}>
-                <LocalizedLink
-                  href={item.href}
-                  data-href={item.href}
-                  className={cn(
-                    "relative block rounded-soj-md px-3 py-2 text-sm transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-soj-accent",
-                    item.href === activeHref
-                      ? "soj-inset-light bg-soj-surface text-soj-text"
-                      : "text-soj-muted hover:bg-soj-surface/70 hover:text-soj-text",
-                  )}
-                >
-                  {t(item.labelKey)}
-                </LocalizedLink>
-              </li>
-            ))}
-          </ul>
+        <nav aria-label={t("nav.primary")} className={styles.navigation}>
+          {pages.map(({ href, labelKey, icon: Icon }) => (
+            <LocalizedLink
+              key={href}
+              href={href}
+              aria-current={path === href || (href !== "/" && path.startsWith(`${href}/`)) ? "page" : undefined}
+            >
+              <Icon size={17} /><span>{t(labelKey)}</span><NavigationHint />
+            </LocalizedLink>
+          ))}
         </nav>
-        <LanguageSwitcher />
-        {isAuthenticated ? (
+        <CommandMenu pages={[...pages, ...(account ? accountPages : guestPages), ...shortcuts]} />
+        <div className={styles.tools}>
+          <ThemeToggle />
+          <LanguageSwitcher />
+        </div>
+        {account ? (
           <Popover>
             <PopoverTrigger asChild>
               <button
                 type="button"
-                className="grid h-9 w-9 place-items-center rounded-soj-md border border-soj-line bg-soj-surface text-sm font-semibold text-soj-text transition hover:border-soj-accent/60 hover:bg-soj-surface-2 active:translate-y-px focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-soj-accent"
-                aria-label={accountLabel}
+                className={styles.avatar}
+                aria-label={t("nav.account.openAuthenticated", { name: account.displayName })}
               >
-                {accountInitials}
+                <span className={styles.initials}>{initialsFor(account.displayName || account.handle)}</span>
               </button>
             </PopoverTrigger>
-            <PopoverContent align="end" className="w-56 p-2">
-              <div className="border-b border-soj-line/70 px-3 py-2">
-                <p className="text-sm font-medium text-soj-text">{authenticatedUser.displayName}</p>
-                <p className="font-mono text-xs text-soj-muted">{authenticatedUser.handle}</p>
+            <PopoverContent align="end" className="w-56 p-1.5">
+              <div className="border-b border-soj-line px-3 py-2.5">
+                <p className="truncate font-semibold">{account.displayName}</p>
+                <p className="truncate text-[13px] text-soj-muted">@{account.handle}</p>
               </div>
-              <div className="grid gap-1 py-2">
-                <LocalizedLink className="rounded-soj-sm px-3 py-2 text-sm text-soj-muted transition hover:bg-soj-surface hover:text-soj-text" href="/me">
-                  {t("nav.account.me")}
-                </LocalizedLink>
-                <LocalizedLink className="rounded-soj-sm px-3 py-2 text-sm text-soj-muted transition hover:bg-soj-surface hover:text-soj-text" href="/submissions">
-                  {t("nav.account.submissions")}
-                </LocalizedLink>
-                <LocalizedLink className="rounded-soj-sm px-3 py-2 text-sm text-soj-muted transition hover:bg-soj-surface hover:text-soj-text" href="/settings">
-                  {t("nav.account.settings")}
-                </LocalizedLink>
-                {/* 工作台与后台入口不再在这里重复一遍：主导航已经收敛出「工作台 / 后台」。
-                    账号菜单只放「我的东西」——我的账户、我的提交、设置、退出。 */}
-                <button
-                  type="button"
-                  className="rounded-soj-sm px-3 py-2 text-left text-sm text-soj-muted transition hover:bg-soj-surface hover:text-soj-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-soj-accent"
-                  onClick={() => void handleLogout()}
-                >
-                  {t("nav.account.logout")}
+              <div className="grid gap-0.5 pt-1.5">
+                {accountPages.map(({ href, icon: Icon, labelKey }) => (
+                  <LocalizedLink key={href} className={styles.accountItem} href={href}>
+                    <Icon size={16} aria-hidden />{t(labelKey)}
+                  </LocalizedLink>
+                ))}
+                <button type="button" className={styles.accountItem} onClick={() => guard(handleLogout)}>
+                  <LogOut size={16} aria-hidden />{t("nav.account.logout")}
                 </button>
               </div>
             </PopoverContent>
           </Popover>
         ) : (
-          <div className="flex shrink-0 items-center gap-1.5">
-            <LocalizedLink href="/auth/login" className={buttonVariants({ variant: "ghost", size: "sm" })}>
-              {t("nav.account.login")}
-            </LocalizedLink>
-            <LocalizedLink href="/auth/register" className={buttonVariants({ variant: "solid", size: "sm" })}>
-              {t("nav.account.register")}
-            </LocalizedLink>
+          <div className={styles.guest}>
+            {guestPages.map(({ href, labelKey }) => (
+              <LocalizedLink
+                key={href}
+                href={href}
+                className={cn(buttonVariants({ variant: href === "/auth/login" ? "ghost" : "solid" }), "h-9 px-4")}
+              >
+                {t(labelKey)}
+              </LocalizedLink>
+            ))}
           </div>
         )}
       </div>
@@ -186,15 +118,33 @@ export function TopNav() {
   );
 }
 
-function initialsFor(value: string) {
-  const initials = value
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0])
-    .join("")
-    .toUpperCase();
+function NavigationHint() {
+  const { pending } = useLinkStatus();
+  return pending ? <span aria-hidden className={styles.pending} /> : null;
+}
 
-  return initials || "?";
+// CSS chooses the initial icon and accessible label before React hydrates.
+function ThemeToggle() {
+  const { resolvedTheme, chooseTheme } = useAppearance();
+  const { t } = useI18n();
+  return (
+    <Button
+      type="button"
+      iconOnly
+      variant="ghost"
+      className="size-9"
+      onClick={() => chooseTheme(resolvedTheme === "dark" ? "light" : "dark")}
+    >
+      <span className={styles.toDark} title={t("theme.dark")}>
+        <Moon size={18} aria-hidden /><span className="sr-only">{t("theme.dark")}</span>
+      </span>
+      <span className={styles.toLight} title={t("theme.light")}>
+        <Sun size={19} aria-hidden /><span className="sr-only">{t("theme.light")}</span>
+      </span>
+    </Button>
+  );
+}
+
+function initialsFor(value: string) {
+  return value.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase() || "?";
 }

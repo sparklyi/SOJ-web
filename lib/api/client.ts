@@ -1,7 +1,7 @@
 import { createHttpAdapter } from "./http-adapter";
 import { createMockAdapter } from "./mock-adapter";
 import { getApiMode } from "./mode";
-import { readBrowserSession, restoreSession } from "@/lib/auth/session";
+import { readBrowserSession, restoreBrowserSession } from "@/lib/auth/session";
 import type { ApiClient, ApiMode } from "./types";
 
 type ClientOptions = {
@@ -15,19 +15,9 @@ export function createApiClient(options: ClientOptions = {}): ApiClient {
   // Explicit tokens and server-side clients keep their existing behavior.
   const accessToken = options.accessToken ?? (typeof window !== "undefined" ? () => readBrowserSession()?.accessToken : undefined);
 
-  return mode === "http" ? createHttpAdapter({ accessToken }) : createMockAdapter({ currentUser: browserSession()?.user });
+  return mode === "http" ? createHttpAdapter({ accessToken }) : createMockAdapter({ currentUser: restoreBrowserSession()?.user });
 }
 
 export function createBrowserApiClient(options: ClientOptions = {}): ApiClient {
   return createApiClient(options);
-}
-
-function browserSession() {
-  if (typeof window === "undefined") return null;
-
-  try {
-    return restoreSession(window.localStorage);
-  } catch {
-    return null;
-  }
 }

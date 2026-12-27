@@ -1,12 +1,6 @@
 import type { HTMLAttributes, TableHTMLAttributes, TdHTMLAttributes, ThHTMLAttributes } from "react";
 import { cn } from "@/lib/ui/cn";
 
-/**
- * 表格原语。
- *
- * 密度向「专业赛事榜」看齐：表头用极小号大写字 + 冷灰色，行高收紧，
- * hover 只做极轻的表面抬升。表头默认可以吸顶，长列表滚动时不丢列名。
- */
 export function Table({ className, ...props }: TableHTMLAttributes<HTMLTableElement>) {
   return <table className={cn("w-full border-collapse text-left text-sm", className)} {...props} />;
 }
@@ -20,8 +14,8 @@ export function TableHead({ className, sticky = false, ...props }: TableHeadProp
   return (
     <thead
       className={cn(
-        "border-b border-soj-line text-xs font-medium uppercase tracking-[0.12em] text-soj-faint",
-        sticky && "[&>tr>th]:sticky [&>tr>th]:top-0 [&>tr>th]:z-10 [&>tr>th]:bg-soj-bg-raised",
+        "border-b border-soj-line bg-soj-surface/75 text-[13px] font-medium text-soj-muted",
+        sticky && "[&>tr>th]:sticky [&>tr>th]:top-0 [&>tr>th]:z-10 [&>tr>th]:bg-soj-surface",
         className,
       )}
       {...props}
@@ -32,16 +26,16 @@ export function TableHead({ className, sticky = false, ...props }: TableHeadProp
 export function TableRow({ className, ...props }: HTMLAttributes<HTMLTableRowElement>) {
   return (
     <tr
-      className={cn("border-b border-soj-line/60 transition-colors duration-150 hover:bg-soj-surface/55", className)}
+      className={cn("border-b border-soj-line/80 transition-colors duration-150 last:border-b-0 hover:bg-soj-accent/4", className)}
       {...props}
     />
   );
 }
 
 export function TableCell({ className, ...props }: TdHTMLAttributes<HTMLTableCellElement>) {
-  return <td className={cn("px-3 py-2.5 align-middle", className)} {...props} />;
+  return <td className={cn("px-4 py-3 align-middle", className)} {...props} />;
 }
 
 export function TableHeaderCell({ className, ...props }: ThHTMLAttributes<HTMLTableCellElement>) {
-  return <th className={cn("px-3 py-2.5 font-medium", className)} {...props} />;
+  return <th className={cn("px-4 py-3 font-medium", className)} {...props} />;
 }

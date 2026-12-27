@@ -1,16 +1,19 @@
 "use client";
 
+import { toast } from "sonner";
 import { FormEvent, useEffect, useState } from "react";
-import { Info, KeyRound } from "lucide-react";
+import { Check, Info, KeyRound, LockKeyhole, RotateCcw } from "@/components/icons";
 import { PermissionGate, roleLabel } from "@/components/auth/permission-gate";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { EmptyState } from "@/components/ui/empty-state";
+import { SearchField } from "@/components/ui/search-field";
 import { Input } from "@/components/ui/input";
 import { Panel, PanelBody, PanelHeader } from "@/components/ui/panel";
-import { Table, TableCell, TableHead, TableHeaderCell, TableRow } from "@/components/ui/table";
+import { AdminTable } from "@/features/admin/console/admin-table";
+import { TableCell, TableHead, TableHeaderCell, TableRow } from "@/components/ui/table";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { createBrowserApiClient } from "@/lib/api/client";
 import { ApiError } from "@/lib/api/errors";
@@ -20,13 +23,12 @@ import type { MessageKey } from "@/lib/i18n/messages";
 import type { Translator } from "@/lib/i18n/translate";
 import { getRolePermissionMatrix, updateRolePermissions } from "./api";
 
+type RoleEdits = ReadonlyMap<Role, Permission[]>;
+
 type MatrixState =
   | { status: "loading" }
   | { status: "error"; message: string }
   | { status: "ready"; matrix: RolePermissionMatrix };
-
-type Feedback = { tone: "success" | "danger"; message: string };
-type RoleEdits = ReadonlyMap<Role, Permission[]>;
 
 /** The groups the matrix renders, in display order. */
 const groupOrder = ["problem", "submission", "contest", "judge", "user", "role", "system", "audit"] as const;
@@ -47,11 +49,13 @@ function RolePermissionBoard() {
   const [state, setState] = useState<MatrixState>({ status: "loading" });
   /** Working permission sets for roles the operator has toggled, keyed by role code. */
   const [edits, setEdits] = useState<RoleEdits>(() => new Map());
+  const [changesOnly, setChangesOnly] = useState(false);
+  const [query, setQuery] = useState("");
+  const [scope, setScope] = useState<PermissionScope | "all">("all");
   const [reasonRole, setReasonRole] = useState<Role | null>(null);
   const [reason, setReason] = useState("");
   const [reasonError, setReasonError] = useState<string | null>(null);
   const [savingRole, setSavingRole] = useState<Role | null>(null);
-  const [feedback, setFeedback] = useState<Feedback | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -79,6 +83,7 @@ function RolePermissionBoard() {
 
   function toggle(role: RolePermissionEntry, permission: PermissionCatalogEntry, checked: boolean) {
     if (state.status !== "ready") return;
+    if (edits.size === 0) setChangesOnly(false);
     const catalog = state.matrix.permissions;
     setEdits((current) => {
       const next = new Set(current.get(role.code) ?? role.permissions);
@@ -95,7 +100,6 @@ function RolePermissionBoard() {
   async function save(role: RolePermissionEntry, reasonText: string) {
     const permissions = edits.get(role.code) ?? role.permissions;
     setSavingRole(role.code);
-    setFeedback(null);
     try {
       const updated = await updateRolePermissions(role.code, { permissions, reason: reasonText }, createBrowserApiClient());
       setState((current) =>
@@ -109,9 +113,9 @@ function RolePermissionBoard() {
         return rest;
       });
       closeReason();
-      setFeedback({ tone: "success", message: t("admin.roles.saved") });
+      toast.success(t("admin.roles.saved"));
     } catch (cause) {
-      setFeedback({ tone: "danger", message: rolePermissionError(cause, t) });
+      setReasonError(rolePermissionError(cause, t));
     } finally {
       setSavingRole(null);
     }
@@ -134,6 +138,23 @@ function RolePermissionBoard() {
     void save(target, trimmed);
   }
 
+  const reviewing = changesOnly && edits.size > 0;
+  const text = query.trim().toLowerCase();
+  const roles = state.status === "ready" ? state.matrix.roles.filter((role) =>
+    reviewing ? edits.has(role.code) : scope === "all" || role.scope === scope
+  ) : [];
+  const filtered = state.status === "ready" ? state.matrix.permissions.filter((permission) => {
+    if (reviewing) {
+      return roles.some((role) => edits.get(role.code)?.includes(permission.code) !== role.permissions.includes(permission.code));
+    }
+    return (scope === "all" || permission.scope === scope) &&
+      (!text || [permission.code, permission.consumer, t(groupKey(permissionGroup(permission.code)))]
+        .some((value) => value.toLowerCase().includes(text)));
+  }) : [];
+  const selected = roles.find((role) => role.code === reasonRole);
+  const selectedEdits = selected && edits.get(selected.code);
+  const dirtyCount = edits.size;
+
   return (
     <Panel variant="flush" aria-label={t("admin.roles.title")}>
       <PanelHeader title={t("admin.roles.title")} description={t("admin.roles.description")} />
@@ -143,22 +164,53 @@ function RolePermissionBoard() {
         {state.status === "ready" && state.matrix.permissions.length === 0 ? (
           <EmptyState icon={KeyRound} title={t("admin.roles.empty")} compact />
         ) : null}
-        {state.status === "ready" && state.matrix.permissions.length > 0 ? (
-          <div className="overflow-x-auto">
-            <Table>
-              <TableHead>
+        {state.status === "ready" && state.matrix.permissions.length > 0 && (
+          <div className="flex flex-wrap items-center gap-4 border-b border-soj-line px-6 py-4">
+            <SearchField label={t("admin.roles.search")} value={reviewing ? "" : query} disabled={reviewing} onChange={(event) => setQuery(event.target.value)} wrapperClassName="min-w-56 flex-1" />
+            <div role="group" aria-label={t("admin.roles.scope")} className="flex gap-1 rounded-soj-md bg-soj-surface p-1">
+              {(["all", "global", "contest"] as const).map((key) => (
+                <Button
+                  key={key}
+                  size="sm"
+                  type="button"
+                  variant="ghost"
+                  aria-pressed={!reviewing && scope === key}
+                  disabled={reviewing}
+                  onClick={() => setScope(key)}
+                  className="rounded-soj-sm aria-pressed:bg-soj-bg-raised aria-pressed:text-soj-accent aria-pressed:shadow-xs"
+                >{key === "all" ? t("admin.roles.allScopes") : t(scopeKey(key))}</Button>
+              ))}
+            </div>
+            {dirtyCount > 0 && (
+              <Button variant={reviewing ? "solid" : "outline"} size="sm" aria-pressed={reviewing} onClick={() => setChangesOnly(!reviewing)}>
+                {t("admin.roles.changesOnly")}<span className="font-mono tabular-nums">{dirtyCount}</span>
+                <span role="status" className="sr-only">{t("admin.roles.changes", { count: dirtyCount })}</span>
+              </Button>
+            )}
+          </div>
+        )}
+        {state.status === "ready" && state.matrix.permissions.length > 0 && !filtered.length && (
+          <EmptyState title={t("admin.empty")} compact />
+        )}
+        {filtered.length > 0 && (
+          <AdminTable className="scroll-pt-28 [--scroll-inset:318px]">
+              <TableHead sticky>
                 <TableRow>
-                  <TableHeaderCell className="sticky left-0 z-20 bg-soj-bg-raised">{t("admin.roles.permission")}</TableHeaderCell>
-                  {state.matrix.roles.map((role) => (
+                  <TableHeaderCell className="sticky left-0 z-30! min-w-64 bg-soj-surface">{t("admin.roles.permission")}</TableHeaderCell>
+                  {roles.map((role) => (
                     <RoleHeader
                       key={role.code}
                       role={role}
                       dirty={edits.has(role.code)}
                       saving={savingRole === role.code}
+                      onReset={() => setEdits((current) => {
+                        const next = new Map(current);
+                        next.delete(role.code);
+                        return next;
+                      })}
                       onSave={() => {
                         setReason("");
                         setReasonError(null);
-                        setFeedback(null);
                         setReasonRole(role.code);
                       }}
                     />
@@ -167,28 +219,22 @@ function RolePermissionBoard() {
               </TableHead>
               <tbody>
                 {groupOrder.map((group) => {
-                  const rows = state.matrix.permissions.filter((permission) => permissionGroup(permission.code) === group);
+                  const rows = filtered.filter((permission) => permissionGroup(permission.code) === group);
                   if (rows.length === 0) return null;
                   return (
                     <GroupRows
                       key={group}
                       group={group}
                       rows={rows}
-                      roles={state.matrix.roles}
+                      roles={roles}
                       edits={edits}
                       onToggle={toggle}
                     />
                   );
                 })}
               </tbody>
-            </Table>
-          </div>
-        ) : null}
-        {feedback ? (
-          <p className={feedback.tone === "danger" ? "px-4 py-3 text-sm text-soj-danger" : "px-4 py-3 text-sm text-soj-success"}>
-            {feedback.message}
-          </p>
-        ) : null}
+          </AdminTable>
+        )}
       </PanelBody>
 
       {reasonRole ? (
@@ -203,6 +249,7 @@ function RolePermissionBoard() {
               <DialogTitle>{t("admin.roles.reasonTitle")}</DialogTitle>
               <DialogDescription>{t("admin.roles.reasonDescription")}</DialogDescription>
             </header>
+            {selected && selectedEdits && <PermissionChanges role={selected} edited={selectedEdits} />}
             <form onSubmit={submitReason} className="grid gap-4">
               <Input
                 name="role-permission-reason"
@@ -245,14 +292,14 @@ function GroupRows({ group, rows, roles, edits, onToggle }: GroupRowsProps) {
 
   return (
     <>
-      <TableRow className="bg-soj-bg-raised/40 hover:bg-soj-bg-raised/40">
-        <TableCell colSpan={roles.length + 1} className="text-xs font-medium uppercase tracking-[0.12em] text-soj-faint">
+      <TableRow className="h-9! bg-soj-surface/70 hover:bg-soj-surface">
+        <TableCell colSpan={roles.length + 1} className="py-2 text-xs font-semibold uppercase tracking-[0.09em] text-soj-muted">
           {t(groupKey(group))}
         </TableCell>
       </TableRow>
       {rows.map((permission) => (
         <TableRow key={permission.code}>
-          <TableCell className="sticky left-0 z-10 bg-soj-bg-raised">
+          <TableCell className="sticky left-0 z-[5] border-r border-soj-line bg-soj-bg-raised">
             <span className="flex items-center gap-2 whitespace-nowrap">
               <span className="font-mono text-xs text-soj-text">{permission.code}</span>
               <Badge tone={permission.scope === "contest" ? "info" : "neutral"} size="sm">
@@ -285,56 +332,71 @@ function PermissionCell({
   const disabledReason = disabledCellReason(role, permission, t);
   const working = edits.get(role.code) ?? role.permissions;
   const checked = working.includes(permission.code);
+  const changed = !role.locked && checked !== role.permissions.includes(permission.code);
 
   return (
-    <TableCell>
-      <span className="flex justify-center">
+    <TableCell className={changed ? "bg-soj-warning/10" : undefined}>
+      <span className="relative flex justify-center">
         <input
           type="checkbox"
-          className="h-4 w-4 accent-soj-accent disabled:cursor-not-allowed disabled:opacity-35"
+          className="peer size-5 cursor-pointer appearance-none rounded-[5px] border border-soj-line-strong bg-soj-bg-raised transition-colors checked:border-soj-accent checked:bg-soj-accent hover:border-soj-accent disabled:cursor-not-allowed disabled:border-soj-line disabled:bg-soj-surface disabled:checked:bg-soj-surface-2"
           aria-label={`${role.code} ${permission.code}`}
           title={disabledReason ?? undefined}
           checked={checked}
           disabled={disabledReason !== null}
           onChange={(event) => onToggle(role, permission, event.target.checked)}
         />
+        {checked && <Check size={14} className="pointer-events-none absolute top-[3px] text-soj-bg peer-disabled:text-soj-faint" />}
       </span>
     </TableCell>
   );
 }
 
-function RoleHeader({ role, dirty, saving, onSave }: { role: RolePermissionEntry; dirty: boolean; saving: boolean; onSave: () => void }) {
+function RoleHeader({ role, dirty, saving, onSave, onReset }: {
+  role: RolePermissionEntry;
+  dirty: boolean;
+  saving: boolean;
+  onSave: () => void;
+  onReset: () => void;
+}) {
   const { t } = useI18n();
-
+  const name = roleLabel(t, role.code, role.displayName);
   return (
-    <TableHeaderCell className="align-top">
-      <div className="grid gap-1.5">
-        <span className="flex items-center gap-1.5 whitespace-nowrap text-soj-text">
-          {roleLabel(t, role.code, role.displayName)}
-          <Badge tone={role.scope === "contest" ? "info" : "neutral"} size="sm">
-            {t(scopeKey(role.scope))}
-          </Badge>
-        </span>
+    <TableHeaderCell className="min-w-[105px] px-2 align-top">
+      <div className="grid justify-items-center gap-1.5">
+        <span className="whitespace-nowrap font-semibold text-soj-text">{name}</span>
+        <span className="text-xs text-soj-muted">{t(scopeKey(role.scope))}</span>
         {role.locked ? (
-          <span className="text-[10px] uppercase tracking-wide text-soj-faint" title={t("admin.roles.lockedHint")}>
-            {t("admin.roles.locked")}
+          <span className="inline-flex h-7 items-center gap-1 text-xs text-soj-faint" title={t("admin.roles.lockedHint")}>
+            <LockKeyhole size={12} />{t("admin.roles.locked")}
           </span>
         ) : (
-          <Button
-            type="button"
-            size="xs"
-            variant="secondary"
-            disabled={!dirty}
-            loading={saving}
-            aria-label={`${t("admin.roles.save")} ${roleLabel(t, role.code, role.displayName)}`}
-            onClick={onSave}
-          >
-            {t("admin.roles.save")}
-          </Button>
+          <div className="flex gap-1">
+            <Button type="button" size="xs" variant={dirty ? "solid" : "outline"} disabled={!dirty} loading={saving} aria-label={`${t("admin.roles.save")} ${name}`} onClick={onSave}>
+              {t("admin.roles.save")}
+            </Button>
+            {dirty && (
+              <Button type="button" size="xs" variant="ghost" iconOnly aria-label={t("admin.roles.revert", { role: name })} onClick={onReset}>
+                <RotateCcw size={14} />
+              </Button>
+            )}
+          </div>
         )}
-        {dirty ? <span className="text-[10px] text-soj-warning">{t("admin.roles.dirty")}</span> : null}
       </div>
     </TableHeaderCell>
+  );
+}
+
+function PermissionChanges({ role, edited }: { role: RolePermissionEntry; edited: Permission[] }) {
+  const { t } = useI18n();
+  const added = edited.filter((permission) => !role.permissions.includes(permission));
+  const removed = role.permissions.filter((permission) => !edited.includes(permission));
+  return (
+    <section className="grid max-h-48 gap-2 overflow-auto rounded-soj-md bg-soj-surface p-4">
+      <h3 className="font-semibold">{roleLabel(t, role.code, role.displayName)}</h3>
+      {added.map((value) => <p className="font-mono text-[13px] text-soj-success" key={value}>+ {value}</p>)}
+      {removed.map((value) => <p className="font-mono text-[13px] text-soj-danger" key={value}>− {value}</p>)}
+    </section>
   );
 }
 

@@ -1,0 +1,64 @@
+.spotlight {
+  display: grid;
+  min-height: 226px;
+  grid-template-columns: minmax(0, 1fr) 34%;
+  align-items: center;
+  position: relative;
+  overflow: hidden;
+  padding: 24px clamp(30px, 3vw, 52px);
+  background-image: radial-gradient(ellipse 40% 150% at 80% 80%, color-mix(in srgb, var(--color-soj-solar) 14%, transparent), transparent);
+}
+.spotlight::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(circle, var(--color-soj-accent) 0.9px, transparent 1px);
+  background-size: 21px 21px;
+  opacity: 0.21;
+  mask-image: linear-gradient(to right, transparent 48%, black 84%);
+}
+.summit {
+  display:block;
+  pointer-events:none;
+  position:absolute;
+  right:0;
+  height:110%;
+  bottom:0;
+  width:42%;
+  color:var(--color-soj-text);
+  mask-image: linear-gradient(to right,transparent,black 26%);
+}
+.calendar {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 272px),1fr));
+  gap: 16px;
+}
+.event {
+  display:flex;
+  flex-direction:column;
+  position:relative;
+  overflow:hidden;
+  padding:20px;
+  gap:16px;
+  transition: border-color .2s,transform .2s;
+}
+.event:hover {border-color:var(--color-soj-line-strong);transform:translateY(-2px)}
+.eventTitle {font-size:18px;line-height:1.35;letter-spacing:-.02em;overflow-wrap:anywhere;font-weight:640}
+.eventTitle a::after {position:absolute;inset:0}
+.event footer {display:flex;align-items:center;justify-content:space-between;margin-top:auto;padding-top:14px;border-top:1px solid var(--color-soj-line)}
+.event time {font-variant-numeric:tabular-nums;font-size:14px;color:var(--color-soj-muted)}
+.track {
+  position:relative;
+  height:8px;
+  border-radius:4px;
+  background:var(--color-soj-surface-2);
+  margin:24px 0 18px;
+}
+.track > span {
+  display:block;
+  height:100%;
+  border-radius:inherit;
+  background:var(--color-soj-accent);
+}
+.track i {position:absolute;top:-4px;height:16px;width:2px;background:var(--color-soj-text)}
+.track b {position:absolute;top:-4px;width:16px;height:16px;border-radius:50%;transform:translateX(-50%);background:var(--color-soj-solar);border:3px solid var(--color-soj-bg-raised);box-shadow:0 0 0 1px var(--color-soj-line)}

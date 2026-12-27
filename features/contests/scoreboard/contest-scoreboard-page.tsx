@@ -1,151 +1,282 @@
 "use client";
 
-import { RankMovement } from "@/components/soj/rank-movement";
-import { StatusPill } from "@/components/soj/status-pill";
+import { useMemo, useState } from "react";
+import { ChartNoAxesColumn, Maximize, Minimize, Snowflake, Star, Trophy, X } from "@/components/icons";
+import { canSubmit } from "@/lib/domain/contest";
+import { useAuth } from "@/components/providers/auth-provider";
 import { useI18n } from "@/components/providers/i18n-provider";
+import { Button } from "@/components/ui/button";
+import { FilterStrip } from "@/components/ui/filter-strip";
+import { Pagination } from "@/components/ui/pagination";
+import { Panel } from "@/components/ui/panel";
+import { SearchField } from "@/components/ui/search-field";
 import type { ContestSummary } from "@/lib/api/types";
-import type { ScoreboardModel, ScoreboardProblemCell } from "@/lib/domain/scoreboard";
-import type { MessageKey } from "@/lib/i18n/messages";
+import type { ScoreboardModel, ScoreboardProblemStatus } from "@/lib/domain/scoreboard";
+import { BoardHeader } from "./board-header";
+import { Comparison } from "./comparison";
+import { RankingTable } from "./ranking-table";
+import { comparisonPair, type Pair, type Participant, type ProblemColumn, readStandings } from "./standings";
+import styles from "./standings.module.css";
 
 type ContestScoreboardPageProps = {
   contest: ContestSummary;
   scoreboard: ScoreboardModel;
+  initialId?: string;
 };
 
-const statusLabel: Record<Exclude<ScoreboardProblemCell["status"], "accepted">, MessageKey> = {
-  none: "contests.scoreboard.noRun",
-  attempted: "contests.scoreboard.attempted",
-  frozen: "contests.scoreboard.hidden",
-};
+type ResultFilter = { id: number; status: ScoreboardProblemStatus };
+const pageSize = 50;
 
-export function ContestScoreboardPage({ contest, scoreboard }: ContestScoreboardPageProps) {
-  const { t } = useI18n();
-  const problemColumns = scoreboard.problems ?? scoreboard.rows[0]?.problems ?? contest.problems;
-  const leader = scoreboard.rows[0];
-  const movementTotal = scoreboard.rows.reduce((sum, row) => sum + Math.abs(row.movement ?? 0), 0);
-  const final = scoreboard.view === "final";
+export function ContestScoreboardPage({ contest, scoreboard, initialId }: ContestScoreboardPageProps) {
+  const { t, locale } = useI18n();
+  const { user } = useAuth();
+  const data = useMemo(() => readStandings(scoreboard, contest), [scoreboard, contest]);
+  const [search, setSearch] = useState("");
+  const [watched, setWatched] = useState(new Set<string>());
+  const [scope, setScope] = useState<"all" | "watched">("all");
+  const [result, setResult] = useState<ResultFilter>();
+  const [full, setFull] = useState(false);
+  const [page, setPage] = useState(1);
+  const [ids, setIds] = useState<Pair>(() => [initialId, undefined]);
+  const [left, right] = comparisonPair(data.rows, ids);
+  const keyword = search.trim().toLowerCase();
+  const watching = data.rows.filter((row) => watched.has(row.id));
+  const problem = data.columns.find((column) => column.problemId === result?.id);
+  const filtered = (scope === "watched" ? watching : data.rows).filter(
+    (row) =>
+      row.handle.toLowerCase().includes(keyword) &&
+      (!problem || row.cells.get(problem.problemId)?.status === result?.status),
+  );
+  const current = Math.min(page, Math.max(1, Math.ceil(filtered.length / pageSize)));
+  const rows = filtered.slice((current - 1) * pageSize, current * pageSize);
   const frozen = scoreboard.view ? scoreboard.view === "frozen" : contest.status === "frozen";
-  const hasMovement = scoreboard.rows.some((row) => row.movement !== undefined);
+  const final = scoreboard.view === "final";
+  const running = !final && (contest.status === "running" || contest.status === "frozen");
+  const updated =
+    scoreboard.generatedAt && Number.isFinite(Date.parse(scoreboard.generatedAt))
+      ? new Date(scoreboard.generatedAt).toLocaleTimeString(locale, { hourCycle: "h23" })
+      : null;
+  const expandLabel = t(full ? "contests.standings.restore" : "contests.standings.expanded");
+
+  function compare(side: 0 | 1, participant: Participant) {
+    const other = side === 0 ? right : left;
+    if (other?.id === participant.id) setIds([right?.id, left?.id]);
+    else setIds(side === 0 ? [participant.id, right?.id] : [left?.id, participant.id]);
+    setFull(false);
+  }
+
+  function toggleFollow(id: string) {
+    setWatched((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  function clear() {
+    setPage(1);
+    setResult(undefined);
+    setSearch("");
+    setScope("all");
+  }
 
   return (
-    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-6">
-      <section className="soj-scoreboard-stage soj-enter grid gap-6 p-5 md:p-7 lg:grid-cols-[minmax(0,1fr)_380px]">
-        <div className="relative z-[1] min-w-0">
-          <div className="flex flex-wrap items-center gap-3">
-            <StatusPill tone={frozen ? "warning" : "accent"}>{final ? t("contests.scoreboard.final") : frozen ? t("contests.scoreboard.frozen") : t("contests.scoreboard.live")}</StatusPill>
-            <StatusPill tone="neutral">{t("status.acm")}</StatusPill>
-          </div>
-          <h1 className="mt-5 max-w-4xl text-5xl font-semibold leading-none tracking-tight md:text-7xl">{t("contests.scoreboard.title")}</h1>
-          <p className="mt-5 max-w-2xl text-base leading-7 text-soj-muted">
-            {t("contests.scoreboard.description", { contest: contest.title })}
-          </p>
-          <div className="mt-7 grid max-w-4xl grid-cols-2 gap-3 md:grid-cols-4">
-            {!final ? <ScoreMetric label={t("contests.scoreboard.freezeStatus")} value={frozen ? t("contests.state.active") : t("status.open")} tone={frozen ? "warning" : "accent"} /> : null}
-            {hasMovement ? <ScoreMetric label={t("contests.scoreboard.rankMovement")} value={`${movementTotal}`} tone={movementTotal > 0 ? "accent" : "muted"} /> : null}
-            <ScoreMetric label={t("contests.metric.problems")} value={String(problemColumns.length)} />
-            <ScoreMetric label={t("contests.scoreboard.teams")} value={String(scoreboard.rows.length)} />
-          </div>
+    <div className="grid min-w-0 grid-cols-1 gap-6">
+      <BoardHeader contest={contest} frozen={frozen} final={final}>
+        <div className={styles.update}>
+          {updated && <time dateTime={scoreboard.generatedAt}>{t("contests.standings.updated", { time: updated })}</time>}
+          {running && <span>{t("contests.standings.auto")}</span>}
         </div>
-
-        <aside className="relative z-[1] grid content-between gap-4">
-          <div className="soj-scoreboard-leader p-4">
-            <span className="text-sm text-soj-muted">{t("contests.scoreboard.currentLeader")}</span>
-            <div className="mt-3 flex items-end justify-between gap-4">
-              <div>
-                <div className="font-mono text-5xl font-semibold leading-none text-soj-accent">{leader?.rank ?? "-"}</div>
-                <div className="mt-2 text-xl font-semibold text-soj-text">{leader?.handle ?? t("contests.scoreboard.noRank")}</div>
-              </div>
-              {leader?.movement !== undefined ? <RankMovement delta={leader.movement} /> : null}
+      </BoardHeader>
+      {frozen && (
+        <div role="status" className={styles.frozen}>
+          <Snowflake size={16} />
+          {t("contests.standings.public")}
+        </div>
+      )}
+      <div className={styles.layout} data-compare={Boolean(left && !full)}>
+        <div className="grid min-w-0 content-start gap-5">
+          <Panel variant="flush">
+            <div className={styles.toolbar}>
+              <FilterStrip
+                label={t("contests.standings.participants")}
+                value={scope}
+                options={["all", "watched"] as const}
+                onChange={(value) => {
+                  setScope(value);
+                  setPage(1);
+                }}
+              >
+                {(key) => (
+                  <>
+                    {key === "watched" ? <Star size={15} /> : <Trophy size={15} />}
+                    {t(`contests.standings.${key}`)}
+                    <span className="font-mono text-[13px]">{key === "watched" ? watching.length : data.rows.length}</span>
+                  </>
+                )}
+              </FilterStrip>
+              <SearchField
+                label={t("contests.scoreboard.search")}
+                wrapperClassName="ml-auto min-w-40 max-w-[268px] flex-1"
+                value={search}
+                onChange={(event) => {
+                  setSearch(event.target.value);
+                  setPage(1);
+                }}
+              />
+              {left && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  iconOnly
+                  aria-label={expandLabel}
+                  title={expandLabel}
+                  onClick={() => setFull(!full)}
+                >
+                  {full ? <Minimize size={17} /> : <Maximize size={17} />}
+                </Button>
+              )}
             </div>
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <ScoreMetric label={t("scoreboard.solved")} value={leader ? String(leader.solved) : "-"} tone="accent" />
-            <ScoreMetric label={t("scoreboard.penalty")} value={leader ? String(leader.penalty) : "-"} />
-          </div>
-        </aside>
-      </section>
-
-      <section className="soj-scoreboard-board overflow-hidden">
-        <div className="grid gap-3 border-b border-soj-line/55 p-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
-          <div>
-            <h2 className="text-2xl font-semibold tracking-tight">{t("contests.scoreboard.matrixTitle", { mode: t("status.acm") })}</h2>
-            <p className="mt-2 text-sm leading-6 text-soj-muted">{t("contests.scoreboard.matrixDescription")}</p>
-          </div>
-          <StatusPill tone={frozen ? "warning" : "accent"} className="justify-self-start">
-            {frozen ? t("contest.freezeActive") : t("contests.scoreboard.publicRanks")}
-          </StatusPill>
+            {problem && result && (
+              <div className={styles.filter}>
+                <strong>{problem.label}</strong>
+                <FilterStrip
+                  label={t("contests.standings.filterStatus")}
+                  value={result.status}
+                  options={["accepted", "attempted", "frozen", "none"] as const}
+                  onChange={(status) => {
+                    setResult({ id: problem.problemId, status });
+                    setPage(1);
+                  }}
+                >
+                  {(status) => t(`contests.standings.${status}`)}
+                </FilterStrip>
+                <Button
+                  type="button"
+                  className="ml-auto"
+                  variant="ghost"
+                  iconOnly
+                  size="sm"
+                  aria-label={t("contests.standings.removeProblem")}
+                  onClick={() => {
+                    setResult(undefined);
+                    setPage(1);
+                  }}
+                >
+                  <X size={16} />
+                </Button>
+              </div>
+            )}
+            <RankingTable
+              key={current}
+              rows={rows}
+              watched={watched}
+              columns={data.columns}
+              contestId={contest.id}
+              canOpen={canSubmit(contest, user)}
+              movement={data.rows.some((row) => row.movement != null)}
+              activeId={full ? undefined : left?.id}
+              onSelect={(row) => compare(0, row)}
+              onFollow={toggleFollow}
+            />
+            {!rows.length && (
+              <div role="status" className="grid justify-items-center gap-4 p-10 text-center text-sm text-soj-muted">
+                {t(
+                  !data.rows.length
+                    ? "contests.scoreboard.noRank"
+                    : scope === "watched" && !watching.length
+                      ? "contests.standings.noWatched"
+                      : "contests.scoreboard.noMatch",
+                )}
+                {(scope === "watched" || problem || keyword) && (
+                  <Button type="button" variant="outline" size="sm" onClick={clear}>
+                    {t("contests.standings.clear")}
+                  </Button>
+                )}
+              </div>
+            )}
+            <Pagination page={current} pageSize={pageSize} total={filtered.length} onPageChange={setPage} />
+            <footer className={styles.legend}>
+              <span>
+                {t("contests.scoreboard.freezeStatus")}{" "}
+                <b>
+                  {t(
+                    final
+                      ? "contests.scoreboard.final"
+                      : frozen
+                        ? "contests.scoreboard.frozen"
+                        : "contests.scoreboard.publicRanks",
+                  )}
+                </b>
+              </span>
+              <span>
+                <b className="font-mono text-soj-success">AC</b> {t("contests.scoreboard.accepted")}
+              </span>
+              <span>{t("contests.rules.acm.accepted")}</span>
+            </footer>
+          </Panel>
+          {data.rows.length > 0 && data.columns.length > 0 && (
+            <ProblemOverview
+              columns={data.columns}
+              total={data.rows.length}
+              selected={problem}
+              select={(id) => {
+                setResult(id === problem?.problemId ? undefined : { id, status: "accepted" });
+                setPage(1);
+              }}
+            />
+          )}
         </div>
-        <div className="overflow-x-auto">
-          <table className="min-w-[900px] w-full border-collapse text-left text-sm">
-            <thead>
-              <tr className="border-b border-soj-line/65 text-xs uppercase tracking-[0.16em] text-soj-muted">
-                <th className="sticky left-0 z-[2] bg-soj-bg-raised/95 px-4 py-3 font-medium">{t("scoreboard.rank")}</th>
-                <th className="px-4 py-3 font-medium">{t("scoreboard.handle")}</th>
-                <th className="px-4 py-3 font-medium">{t("scoreboard.solved")}</th>
-                <th className="px-4 py-3 font-medium">{t("scoreboard.penalty")}</th>
-                {problemColumns.map((problem) => (
-                  <th key={problem.label} className="px-3 py-3 text-center font-medium">
-                    {problem.label}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {scoreboard.rows.map((row) => (
-                <tr key={row.id} className="soj-score-row border-b border-soj-line/55">
-                  <td className="sticky left-0 z-[1] bg-soj-bg-raised/95 px-4 py-4">
-                    <span className="grid h-10 w-10 place-items-center rounded-soj-md border border-soj-accent/40 bg-soj-accent/10 font-mono text-lg font-semibold text-soj-accent">
-                      {row.rank}
-                    </span>
-                  </td>
-                  <td className="px-4 py-4">
-                    <div className="font-semibold text-soj-text">{row.handle}</div>
-                    <div className="mt-1 font-mono text-xs text-soj-muted">{row.id}</div>
-                  </td>
-                  <td className="px-4 py-4 font-mono text-lg text-soj-accent">{row.solved}</td>
-                  <td className="px-4 py-4 font-mono">{row.penalty}</td>
-                  {row.problems.map((problem) => (
-                    <td key={`${row.id}-${problem.label}`} className="px-3 py-4 text-center">
-                      <ProblemCell problem={problem} t={t} />
-                    </td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
+        {!full && left && (
+          <div className={styles.side}>
+            <Comparison left={left} right={right} rows={data.rows} columns={data.columns} onChange={compare} />
+          </div>
+        )}
+      </div>
     </div>
   );
 }
 
-function ScoreMetric({ label, value, tone = "text" }: { label: string; value: string; tone?: "text" | "accent" | "warning" | "muted" }) {
-  const toneClass = {
-    text: "text-soj-text",
-    accent: "text-soj-accent",
-    warning: "text-soj-warning",
-    muted: "text-soj-muted",
-  }[tone];
-
+function ProblemOverview({
+  columns,
+  total,
+  selected,
+  select,
+}: {
+  columns: ProblemColumn[];
+  total: number;
+  selected?: ProblemColumn;
+  select: (id: number) => void;
+}) {
+  const { t } = useI18n();
   return (
-    <div className="soj-chip p-3">
-      <div className="text-xs text-soj-muted">{label}</div>
-      <div className={`mt-1 font-mono text-xl ${toneClass}`}>{value}</div>
-    </div>
+    <Panel className={styles.problems}>
+      <h2>
+        <ChartNoAxesColumn size={18} />
+        {t("contests.standings.byProblem")}
+      </h2>
+      <div>
+        {columns.map((column) => (
+          <button
+            type="button"
+            key={column.problemId}
+            onClick={() => select(column.problemId)}
+            aria-pressed={selected?.problemId === column.problemId}
+            aria-label={t("contests.standings.filterProblem", { label: column.label })}
+            title={t("contests.standings.count", { total, solved: column.solved })}
+          >
+            <strong>{column.label}</strong>
+            <span>{column.title}</span>
+            <span className={styles.rate}>
+              {column.solved} / {total}
+            </span>
+            <div className={styles.track}>
+              <span style={{ width: `${(column.solved / total) * 100}%` }} />
+            </div>
+          </button>
+        ))}
+      </div>
+    </Panel>
   );
-}
-
-function ProblemCell({ problem, t }: { problem: ScoreboardProblemCell; t: (key: MessageKey) => string }) {
-  return (
-    <div className={`soj-score-cell soj-score-cell-${problem.status}`}>
-      <span>{acmCellLabel(problem, t)}</span>
-    </div>
-  );
-}
-
-function acmCellLabel(problem: ScoreboardProblemCell, t: (key: MessageKey) => string) {
-  if (problem.status === "accepted") return `AC ${problem.penalty ?? 0}`;
-  const label = t(statusLabel[problem.status]);
-  const count = problem.status === "frozen" ? problem.frozenAttempts : problem.attempts;
-  return count ? `${label} ${count}` : label;
 }

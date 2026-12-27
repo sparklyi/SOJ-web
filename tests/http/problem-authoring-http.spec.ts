@@ -27,7 +27,7 @@ test("real backend parses the template archive and supports stateless validation
     await page.getByRole("link", { name: "New problem" }).click();
     await expect(page).toHaveURL(/\/manage\/problems\/new$/);
     await page.getByLabel("Title").fill("HTTP Author Flow");
-    await page.getByText("Advanced settings", { exact: true }).click();
+    await page.getByRole("button", { name: "Custom settings" }).click();
     await page.getByLabel("Tags", { exact: true }).fill("中文, C++, C#");
     await page.getByRole("button", { name: "Create and continue" }).click();
     await expect(page).toHaveURL(/\/manage\/problems\/\d+\?step=statement$/);

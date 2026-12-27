@@ -1,0 +1,51 @@
+.scene {
+  position: relative;
+  justify-self: center;
+  width: min(98%, clamp(465px, 87dvh - 130px, 740px));
+  aspect-ratio: 5 / 4;
+  color: var(--color-soj-accent);
+  user-select: none;
+}
+.scene::before {
+  content: "";
+  position: absolute;
+  inset: -18% -24%;
+  background-image: radial-gradient(circle, currentColor 0.9px, transparent 1px);
+  background-size: 23px 23px;
+  opacity: 0.22;
+  mask-image: radial-gradient(closest-side, black 48%, transparent);
+}
+.art {
+  position: absolute;
+  inset: 0;
+  background: url("/sundial/dawn.svg") center / contain no-repeat;
+  pointer-events: none;
+}
+:global([data-theme="dark"]) .art {
+  background-image: url("/sundial/dawn.svg#night");
+}
+@media (prefers-reduced-motion: no-preference) {
+  .art {
+    animation: var(--soj-enter) .55s ease-out both;
+    translate: var(--drift-x, 0px) var(--drift-y, 0px);
+    transition: translate .6s ease-out;
+  }
+}
+.clock {
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  height: 34px;
+  gap: 7px;
+  color: var(--color-soj-muted);
+  font-weight: 450;
+  font-size: 13px;
+}
+.clock:hover { background: var(--color-soj-bg-raised); box-shadow: var(--soj-shadow-panel); }
+.digits {
+  min-width: 8ch;
+  display: inline-flex;
+  font: 500 13px/1 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-soj-text);
+}

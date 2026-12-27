@@ -1,213 +1,138 @@
 "use client";
 
+import { useEffect, useState } from "react";
+import styles from "./contest-list.module.css";
+import { ArrowLeft, CalendarDays, ChartNoAxesColumn, Flag, Radio, Snowflake, Timer } from "@/components/icons";
 import { LocalizedLink } from "@/components/i18n/localized-link";
-import { StatusPill } from "@/components/soj/status-pill";
-import { buttonVariants } from "@/components/ui/button";
 import { useI18n } from "@/components/providers/i18n-provider";
-import { getContestDurationMinutes } from "@/lib/domain/contest";
-import type { ContestStatus, ContestSummary } from "@/lib/api/types";
-import type { MessageKey } from "@/lib/i18n/messages";
-import type { Translator } from "@/lib/i18n/translate";
-import { cn } from "@/lib/ui/cn";
+import { ContestClock } from "@/components/soj/contest-clock";
+import { buttonVariants } from "@/components/ui/button";
+import { Panel } from "@/components/ui/panel";
+import { ContestState } from "@/features/contests/contest-status";
+import type { ContestSummary } from "@/lib/api/types";
+import { ContestManageEntries } from "./contest-manage-entries";
 import { ContestProblemTable } from "./contest-problem-table";
 import { ContestRegistration } from "./contest-registration";
-import { ContestManageEntries } from "./contest-manage-entries";
+import { contestDate, contestDuration } from "./contest-schedule";
 
 type ContestDetailProps = {
   onReload: () => void;
-  contest: ContestSummary & {
-    canRegister: boolean;
-    canSubmit: boolean;
-  };
+  contest: ContestSummary & { canRegister: boolean; canSubmit: boolean };
 };
 
-const statusView: Record<ContestStatus, { label: MessageKey; tone: React.ComponentProps<typeof StatusPill>["tone"] }> = {
-  scheduled: { label: "contests.status.scheduled", tone: "info" },
-  running: { label: "contests.status.running", tone: "accent" },
-  frozen: { label: "contests.status.frozen", tone: "warning" },
-  ended: { label: "contests.status.ended", tone: "neutral" },
-  draft: { label: "contests.status.draft", tone: "success" },
-};
+function ScheduleTrack({ contest }: { contest: ContestSummary }) {
+  const [now, setNow] = useState<number>();
+  const start = Date.parse(contest.startsAt);
+  const duration = Date.parse(contest.endsAt) - start;
+  const live = contest.status === "running" || contest.status === "frozen";
+  useEffect(() => {
+    if (!live) return;
+    const tick = () => setNow(Date.now());
+    tick();
+    const timer = window.setInterval(tick, 15000);
+    return () => window.clearInterval(timer);
+  }, [live]);
+  if (!(duration > 0)) return null;
+  const freeze = (100 * (Date.parse(contest.freezeAt) - start)) / duration;
+  const elapsed =
+    contest.status === "ended" ? 100 : live && now ? Math.min(100, Math.max(0, (100 * (now - start)) / duration)) : 0;
+  return (
+    <div aria-hidden className={styles.track}>
+      <span style={{ width: elapsed + "%" }} />
+      {freeze >= 0 && freeze < 100 && <i style={{ left: freeze + "%" }} />}
+      {live && now && <b style={{ left: elapsed + "%" }} />}
+    </div>
+  );
+}
 
 export function ContestDetail({ contest, onReload }: ContestDetailProps) {
   const { t, locale } = useI18n();
-  const status = statusView[contest.status];
-  const duration = getContestDurationMinutes(contest);
-  const firstProblemId = contest.problems[0]?.problemId;
+  const { id, title, status, startsAt, freezeAt, endsAt } = contest;
+  const isLive = status === "running" || status === "frozen";
+  const hasFreeze = Date.parse(freezeAt) >= Date.parse(startsAt) && Date.parse(freezeAt) < Date.parse(endsAt);
+  const schedule = [
+    { label: t("contests.detail.starts"), date: startsAt, icon: Flag },
+    ...(hasFreeze ? [{ label: t("contests.detail.freeze"), date: freezeAt, icon: Snowflake }] : []),
+    { label: t("contests.detail.ends"), date: endsAt, icon: Timer },
+  ];
 
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
-      <section aria-label={t("contests.detail.command")} className="soj-panel soj-enter grid gap-6 p-5 md:p-7 lg:grid-cols-[minmax(0,1fr)_360px]">
-        <div className="relative z-[1] flex min-w-0 flex-col justify-between gap-8">
-          <div>
-            {/* 「已报名」不再挂在这里：右侧「访问权限」卡的徽标说的就是它，
-                而且那张卡还回答了「所以我现在能做什么」。同一状态在一屏里
-                出现两次，稀释的是两处的分量。 */}
-            <div className="flex flex-wrap items-center gap-3">
-              <StatusPill tone={status.tone}>{t(status.label)}</StatusPill>
-              <StatusPill tone="neutral">{t("contests.type.acmPenalty")}</StatusPill>
-            </div>
-            {/* 曾经是 text-5xl/7xl 的超大标题，绕开 soj-display 与全站页头尺度。
-                比赛详情是「正在发生的事」，标题用展示字，但回到比赛列表焦点赛事
-                同一档（text-4xl/6xl），不再自己发明一个更大的级别。 */}
-            <h1 className="soj-display mt-5 max-w-4xl text-4xl leading-none md:text-6xl">{contest.title}</h1>
-            <p className="mt-5 max-w-2xl text-base leading-7 text-soj-muted">
-              {t("contests.detail.description")}
-            </p>
-            <dl className="mt-6 grid max-w-3xl grid-cols-1 gap-3 sm:grid-cols-3">
-              <SchedulePoint label={t("contests.detail.starts")} value={formatDate(contest.startsAt, locale)} />
-              <SchedulePoint label={t("contests.detail.freeze")} value={formatDate(contest.freezeAt, locale)} />
-              <SchedulePoint label={t("contests.detail.ends")} value={formatDate(contest.endsAt, locale)} />
-            </dl>
+    <div className="grid min-w-0 grid-cols-1 gap-7">
+      <header aria-label={t("contests.detail.command")} className="grid gap-4">
+        <LocalizedLink
+          href="/contests"
+          className="inline-flex w-fit items-center gap-2 text-sm text-soj-muted hover:text-soj-accent"
+        >
+          <ArrowLeft size={16} aria-hidden />
+          {t("contests.backToList")}
+        </LocalizedLink>
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex min-w-0 flex-wrap items-center gap-4">
+            <h1 className="min-w-0 break-words text-[32px] font-semibold leading-tight tracking-tight">{title}</h1>
+            <ContestState status={status} t={t} />
+            <span className="text-sm text-soj-muted">
+              {t(contest.visibility === "private" ? "authoring.visibility.private" : "contests.state.public")} ·{" "}
+              {t("contests.type.acmPenalty")}
+            </span>
           </div>
-
-          {/* 指标曾经在 lg 下被收成单列竖条，塞进右侧 220px 的槽里：
-              左边整片空着，三个数字挤成一根窄条挂在半空中。现在时间轴
-              铺满左列宽度、指标在它下面横排三格，左列没有一处是空的。 */}
-          <div className="grid gap-4">
-            <div className="soj-contest-timeline">
-              <span className="soj-contest-mark soj-contest-mark-start">{t("contests.detail.timeline.start")}</span>
-              <span className="soj-contest-mark soj-contest-mark-freeze">{t("contests.detail.timeline.freeze")}</span>
-              <span className="soj-contest-mark soj-contest-mark-end">{t("contests.detail.timeline.end")}</span>
-            </div>
-            <dl className="grid gap-3 sm:grid-cols-3">
-              <ContestMetric label={t("contests.metric.duration")} value={formatDuration(duration, t)} />
-              <ContestMetric label={t("contests.metric.problems")} value={String(contest.problems.length)} tone="accent" />
-              <ContestMetric label={t("contests.metric.submit")} value={contest.canSubmit ? t("status.open") : t("contests.state.closed")} tone={contest.canSubmit ? "success" : "muted"} />
-            </dl>
+          <div className="flex flex-wrap items-center gap-3">
+            <ContestManageEntries contestId={id} contest={contest} onReload={onReload} />
+            <LocalizedLink href={`/contests/${id}/scoreboard`} className={buttonVariants({ variant: "outline" })}>
+              <ChartNoAxesColumn size={17} aria-hidden />
+              {t("contests.action.scoreboard")}
+            </LocalizedLink>
+            <LocalizedLink href={`/contests/${id}/arena`} className={buttonVariants({ variant: "outline" })}>
+              <Radio size={17} aria-hidden />
+              {t("contests.action.arena")}
+            </LocalizedLink>
           </div>
         </div>
-
-        <aside className="relative z-[1] grid content-start gap-4">
-          <ContestRegistration contest={contest} onPrivateCancel={onReload} />
-          <div className="grid grid-cols-2 gap-3">
-            <RouteAction href={`/contests/${contest.id}/scoreboard`} label={t("contests.action.scoreboard")} />
-            <RouteAction href={`/contests/${contest.id}/arena`} label={t("contests.action.arena")} />
-            <ContestManageEntries contestId={contest.id} contest={contest} onReload={onReload} />
-            {contest.canSubmit && firstProblemId ? <RouteAction href={`/contests/${contest.id}/problems/${firstProblemId}`} label={t("contests.action.firstProblem")} primary /> : null}
-          </div>
-        </aside>
-      </section>
-
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start">
+      </header>
+      <div className="grid grid-cols-[minmax(0,1fr)_minmax(320px,30%)] items-start gap-6">
         <div className="grid gap-6">
-          <ContestProblemTable contest={contest} t={t} />
-          <section aria-labelledby="contest-rules-heading" className="soj-contest-brief p-5 md:p-6">
-            <h2 id="contest-rules-heading" className="text-2xl font-semibold tracking-tight">{t("contests.detail.rules")}</h2>
-            <ul className="mt-5 grid gap-3 text-sm leading-6 text-soj-muted">
-              {buildRules().map((rule) => (
-                <li key={rule} className="border-l border-soj-line-strong pl-3">{t(rule)}</li>
+          <Panel className="p-6" aria-labelledby="schedule-heading">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <CalendarDays size={20} className="text-soj-accent" aria-hidden />
+                <h2 id="schedule-heading" className="text-lg font-semibold">
+                  {t("contests.detail.schedule")}
+                </h2>
+                <span className="text-[13px] text-soj-muted">
+                  {t("home.localTime")} · {contestDuration(contest, t)}
+                </span>
+              </div>
+              {isLive && <ContestClock label={t("contests.endsIn")} until={endsAt} />}
+            </div>
+            <ScheduleTrack contest={contest} />
+            <dl className="grid auto-cols-fr grid-flow-col gap-2">
+              {schedule.map(({ label, date, icon: Icon }) => (
+                <div key={label} className="group">
+                  <dt className="flex items-center gap-3 text-[13px] font-medium text-soj-muted">
+                    <Icon size={15} aria-hidden className="text-soj-accent" />
+                    {label}
+                    <span className="mr-2 h-px flex-1 bg-soj-line group-last:hidden" />
+                  </dt>
+                  <dd className="mt-2 text-[15px] font-medium">
+                    <time dateTime={date}>{contestDate(date, locale)}</time>
+                  </dd>
+                </div>
               ))}
-            </ul>
-          </section>
+            </dl>
+          </Panel>
+          <ContestProblemTable contest={contest} t={t} />
         </div>
-
-        <section aria-labelledby="contest-announcements-heading" className="soj-contest-brief sticky top-24 p-5">
-          <h2 id="contest-announcements-heading" className="text-2xl font-semibold tracking-tight">{t("contests.detail.announcements")}</h2>
-          <div className="mt-5 grid gap-4">
-            {buildAnnouncements(contest).map((item) => (
-              /* 曾经是不对称切角 rounded-[16px_6px_14px_6px]——那是被清理掉的
-                 「舞台装饰」在工具类里的残留；圆角必须走 scale。 */
-              <article key={item.title} className="rounded-soj-lg border border-soj-line/50 bg-soj-bg/22 p-4">
-                <h3 className="text-sm font-semibold text-soj-text">{t(item.title)}</h3>
-                <p className="mt-2 text-sm leading-6 text-soj-muted">{t(item.body)}</p>
-              </article>
-            ))}
-          </div>
-        </section>
+        <aside className="grid gap-5">
+          <ContestRegistration contest={contest} onPrivateCancel={onReload} />
+          <details className="soj-panel px-5 py-4">
+            <summary className="cursor-pointer font-medium">{t("contests.detail.rules")}</summary>
+            <ul className="mt-3 grid list-disc gap-2 pl-4 text-sm leading-6 text-soj-muted">
+              <li>{t("contests.rules.registered")}</li>
+              <li>{t("contests.rules.acm.accepted")}</li>
+              {hasFreeze && <li>{t("contests.rules.acm.freeze")}</li>}
+            </ul>
+          </details>
+        </aside>
       </div>
     </div>
   );
-}
-
-function ContestMetric({ label, value, tone = "text" }: { label: string; value: string; tone?: "text" | "accent" | "success" | "muted" }) {
-  const toneClass = {
-    text: "text-soj-text",
-    accent: "text-soj-accent",
-    success: "text-soj-success",
-    muted: "text-soj-muted",
-  }[tone];
-
-  return (
-    <div className="soj-chip p-3">
-      <dt className="text-xs text-soj-muted">{label}</dt>
-      <dd className={`mt-1 font-mono text-lg ${toneClass}`}>{value}</dd>
-    </div>
-  );
-}
-
-function SchedulePoint({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="rounded-soj-md border border-soj-line/45 bg-soj-bg/22 px-3 py-2">
-      <dt className="text-xs text-soj-muted">{label}</dt>
-      <dd className="mt-1 font-mono text-sm text-soj-text">{value}</dd>
-    </div>
-  );
-}
-
-/**
- * 赛事内的路由入口。
- *
- * 此前 primary 用的是「实心曜石蓝 + 蓝色外发光」：外发光在深色界面上只会显得廉价，
- * 而实心蓝又抢走了「实时状态」这个唯一被允许的用途。现在复用 buttonVariants，
- * 主操作是一块金属银——它天然是整个页面上最亮的东西，层级不需要靠饱和度建立。
- */
-function RouteAction({ href, label, primary = false }: { href: string; label: string; primary?: boolean }) {
-  return (
-    <LocalizedLink
-      href={href}
-      className={cn(buttonVariants({ variant: primary ? "solid" : "secondary", size: "md" }), primary && "col-span-2")}
-    >
-      {label}
-    </LocalizedLink>
-  );
-}
-
-function buildRules(): MessageKey[] {
-  return [
-    "contests.rules.acm.accepted",
-    "contests.rules.acm.freeze",
-    "contests.rules.registered",
-  ];
-}
-
-function buildAnnouncements(contest: ContestSummary): Array<{ title: MessageKey; body: MessageKey }> {
-  const freezeAnnouncement =
-    contest.status === "frozen"
-      ? {
-          title: "contests.announcement.freeze.title" as const,
-          body: "contests.announcement.freeze.body" as const,
-        }
-      : {
-          title: "contests.announcement.stable.title" as const,
-          body: "contests.announcement.stable.body" as const,
-        };
-
-  return [
-    freezeAnnouncement,
-    {
-      title: "contests.announcement.permission.title",
-      body: contest.registered ? "contests.announcement.permission.registered" : "contests.announcement.permission.unregistered",
-    },
-  ];
-}
-
-function formatDate(value: string, locale: string) {
-  return new Intl.DateTimeFormat(locale, {
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-    timeZone: "UTC",
-  }).format(new Date(value));
-}
-
-function formatDuration(minutes: number, t: Translator) {
-  if (minutes <= 0) return t("contests.duration.unset");
-  const hours = Math.floor(minutes / 60);
-  const remainder = minutes % 60;
-  if (hours === 0) return t("contests.duration.minutes", { value: remainder });
-  if (remainder === 0) return t("contests.duration.hours", { value: hours });
-  return `${t("contests.duration.hours", { value: hours })} ${t("contests.duration.minutes", { value: remainder })}`;
 }

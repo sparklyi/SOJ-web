@@ -1,13 +1,19 @@
 "use client";
 
+import { ArrowDownToLine, ChevronDown, Play, Send, Terminal } from "@/components/icons";
+import { runShortcut } from "@/features/runs/run-shortcut";
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useState } from "react";
 import type { JudgeLanguage, ProblemDetail } from "@/lib/api/types";
-import { LocalizedLink } from "@/components/i18n/localized-link";
+import { SignInLink } from "@/features/auth/auth-dialog";
 import { useI18n } from "@/components/providers/i18n-provider";
+import { usePageCommand } from "@/components/providers/page-commands";
 import { useBrowserSessionAvailable } from "@/components/auth/use-browser-session";
-import { CodeWorkspace, type WorkspaceValue } from "@/components/soj/code-workspace";
+import { CodeWorkspace, StdinField, type WorkspaceValue } from "@/components/soj/code-workspace";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ShortcutModifier } from "@/components/ui/shortcut-modifier";
 import { Button } from "@/components/ui/button";
-import { restoreSession } from "@/lib/auth/session";
+import { restoreBrowserSession } from "@/lib/auth/session";
+import { browserStorage } from "@/lib/browser-storage";
 import { RunResultView } from "@/features/runs/run-result-view";
 import { useRun } from "@/features/runs/use-run";
 import { SubmissionResultCard } from "@/features/submissions/submission-result-card";
@@ -27,14 +33,8 @@ export type ProblemSubmitHandle = {
 /** 草稿随敲随存，但不必每个按键都写一次 localStorage。 */
 const DRAFT_SAVE_DEBOUNCE_MS = 400;
 
-function browserStorage() {
-  if (typeof window === "undefined") return undefined;
-  return window.localStorage;
-}
-
 function browserUserId(): number | null {
-  if (typeof window === "undefined") return null;
-  return restoreSession(window.localStorage)?.user.id ?? null;
+  return restoreBrowserSession()?.user.id ?? null;
 }
 
 // 首次挂载时用第一个可用语言的草稿初始化编辑器。面板只在语言目录就绪后才挂载，
@@ -69,6 +69,8 @@ export const ProblemSubmitPanel = forwardRef<ProblemSubmitHandle, ProblemSubmitP
   ref,
 ) {
   const { t } = useI18n();
+  const [activeResult, setActiveResult] = useState("input");
+  const [collapsed, setCollapsed] = useState(false);
   const [workspace, setWorkspace] = useState<WorkspaceValue>(() => initialWorkspace(problem.id, languages));
   // 语言目录可能异步到达：workspace.languageId 为空时派生到第一个可用语言，
   // 用户在下拉里显式切换后（CodeWorkspace 会写回 languageId）以用户选择为准。
@@ -91,6 +93,12 @@ export const ProblemSubmitPanel = forwardRef<ProblemSubmitHandle, ProblemSubmitP
         setWorkspace(next);
         return;
       }
+      const userId = browserUserId();
+      if (userId !== null && workspace.languageId !== undefined && workspace.sourceCode.trim()) {
+        writeProblemDraft(browserStorage(), userId, problem.id, workspace.languageId, {
+          sourceCode: workspace.sourceCode, stdin: workspace.stdin,
+        });
+      }
       const draft = loadDraft(problem.id, next.languageId);
       if (draft) {
         setWorkspace({ languageId: next.languageId, sourceCode: draft.sourceCode, stdin: draft.stdin });
@@ -98,13 +106,17 @@ export const ProblemSubmitPanel = forwardRef<ProblemSubmitHandle, ProblemSubmitP
       }
       setWorkspace(next);
     },
-    [problem.id, workspace.languageId],
+    [problem.id, workspace],
   );
 
   useImperativeHandle(
     ref,
     () => ({
-      fillStdin: (text: string) => setWorkspace((current) => ({ ...current, stdin: text })),
+      fillStdin: (text: string) => {
+        setActiveResult("input");
+        setCollapsed(false);
+        setWorkspace((current) => ({ ...current, stdin: text }));
+      },
     }),
     [],
   );
@@ -120,82 +132,133 @@ export const ProblemSubmitPanel = forwardRef<ProblemSubmitHandle, ProblemSubmitP
       });
     }, DRAFT_SAVE_DEBOUNCE_MS);
     return () => clearTimeout(handle);
-  }, [languageId, problem.id, workspace.sourceCode, workspace.stdin]);
+  }, [hasSession, languageId, problem.id, workspace.sourceCode, workspace.stdin]);
 
   const handleSubmit = useCallback(() => {
-    if (needsSession || !languageId || !workspace.sourceCode.trim()) return;
+    if (!canSubmit || !languageId) return;
+    setActiveResult("submission");
+    setCollapsed(false);
     void submit({ problemId: problem.id, languageId, sourceCode: workspace.sourceCode });
-  }, [languageId, needsSession, problem.id, submit, workspace.sourceCode]);
+  }, [canSubmit, languageId, problem.id, submit, workspace.sourceCode]);
 
   const handleRun = useCallback(() => {
-    if (needsSession || !languageId || !workspace.sourceCode.trim()) return;
+    if (!canRun || !languageId) return;
+    setActiveResult("run");
+    setCollapsed(false);
     void run({
       problemId: problem.id,
       languageId,
       sourceCode: workspace.sourceCode,
       stdin: workspace.stdin,
     });
-  }, [languageId, needsSession, problem.id, run, workspace.sourceCode, workspace.stdin]);
+  }, [canRun, languageId, problem.id, run, workspace.sourceCode, workspace.stdin]);
+
+  usePageCommand("problems.runTest", canRun ? handleRun : null);
+
+  const results = (
+    <Tabs
+      className="flex max-h-[38%] min-h-0 flex-col overflow-hidden border-t border-soj-line"
+      value={activeResult}
+      onValueChange={(value) => { setActiveResult(value); setCollapsed(false); }}
+    >
+      <div className="flex shrink-0 items-center justify-between gap-2 px-3 py-1.5">
+        <TabsList className="gap-1 border-0 bg-transparent p-0" aria-label={t("playground.output")}>
+          <TabsTrigger value="input" className="inline-flex items-center gap-1.5 px-2 text-[13px]" onClick={() => setCollapsed(false)}>
+            <ArrowDownToLine size={15} />{t("problem.input")}
+          </TabsTrigger>
+          {runState.status !== "idle" && (
+            <TabsTrigger value="run" onClick={() => setCollapsed(false)} className="inline-flex items-center gap-1.5 px-2 text-[13px]">
+              <Terminal size={15} />{t("problems.runResults")}
+            </TabsTrigger>
+          )}
+          {submissionState.status !== "idle" && (
+            <TabsTrigger value="submission" onClick={() => setCollapsed(false)} className="inline-flex items-center gap-1.5 px-2 text-[13px]">
+              <Send size={15} />{t("problems.submitResults")}
+            </TabsTrigger>
+          )}
+        </TabsList>
+        <Button
+          type="button"
+          variant="ghost"
+          iconOnly
+          size="sm"
+          aria-expanded={!collapsed}
+          aria-label={t(collapsed ? "problems.expandOutput" : "problems.collapseOutput")}
+          onClick={() => setCollapsed(!collapsed)}
+        >
+          <ChevronDown size={16} className={collapsed ? "rotate-180" : ""} />
+        </Button>
+      </div>
+      {!collapsed && (
+        <div aria-live="polite" className="min-w-0 overflow-auto px-4 pt-0.5 pb-3">
+          <TabsContent className="mt-0" value="input">
+            <StdinField
+              showHint={false}
+              showLabel={false}
+              value={workspace.stdin}
+              onChange={(stdin) => setWorkspace((current) => ({ ...current, stdin }))}
+              className="h-20 max-h-[18dvh] min-h-16 bg-soj-surface/60"
+            />
+          </TabsContent>
+          <TabsContent className="mt-0" value="run">
+            <RunResultView state={runState} onContinuePolling={() => void continueRunPolling()} />
+          </TabsContent>
+          <TabsContent className="mt-0" value="submission">
+            <SubmissionResultCard state={submissionState} onContinuePolling={() => void continuePolling()} />
+          </TabsContent>
+        </div>
+      )}
+    </Tabs>
+  );
 
   return (
-    <aside
-      className="grid gap-4 lg:sticky lg:top-24 lg:self-start"
-      // 编辑器里的 Ctrl/Cmd+Enter 冒泡到这里触发「运行测试」：这是 OJ 的通用快捷键，
-      // 挂在提交侧栏容器上，所以只在焦点位于编辑器/侧栏内时生效。
-      onKeyDown={(event) => {
-        if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
-          event.preventDefault();
-          handleRun();
-        }
-      }}
-    >
+    <aside className="flex h-full min-h-0 flex-col gap-3" onKeyDownCapture={runShortcut(handleRun)}>
       <CodeWorkspace
+        fill
         languages={languages}
         value={workspace}
         onChange={handleWorkspaceChange}
+        showStdin={false}
+        bottomPanel={results}
         actions={
           <>
+            {!needsSession && (
+              <kbd className="soj-run-hint mr-auto font-mono text-xs text-soj-muted">
+                <ShortcutModifier /> + Enter
+              </kbd>
+            )}
+            {needsSession && (
+              <p className="mr-auto text-[13px] text-soj-muted">
+                <SignInLink className="font-medium text-soj-accent hover:underline">
+                  {t("problems.signIn")}
+                </SignInLink>{" "}
+                {t("problems.signInHint")}
+              </p>
+            )}
             <Button
               type="button"
-              variant="ghost"
-              size="lg"
-              className="flex-1"
+              variant="secondary"
               disabled={!canRun}
               onClick={handleRun}
               title={t("problems.runShortcutHint")}
+              aria-keyshortcuts="Control+Enter Meta+Enter"
+              loading={runState.status === "pending"}
             >
-              {needsSession
-                ? t("problems.signInToRun")
-                : runState.status === "pending"
-                  ? t("problems.runningTest")
-                  : t("problems.runTest")}
+              {runState.status !== "pending" && <Play size={15} aria-hidden />}
+              {needsSession ? t("problems.signInToRun") : runState.status === "pending" ? t("problems.runningTest") : t("problems.runTest")}
             </Button>
             <Button
               type="button"
-              size="lg"
-              className="flex-1"
               disabled={!canSubmit}
               onClick={handleSubmit}
+              loading={submissionState.status === "pending"}
             >
-              {needsSession
-                ? t("problems.signInToSubmit")
-                : submissionState.status === "pending"
-                  ? t("problems.submitting")
-                  : t("problems.submitAction")}
+              {submissionState.status !== "pending" && <Send size={15} aria-hidden />}
+              {needsSession ? t("problems.signInToSubmit") : submissionState.status === "pending" ? t("problems.submitting") : t("problems.submitAction")}
             </Button>
           </>
         }
       />
-      {needsSession ? (
-        <p className="text-sm text-soj-muted">
-          <LocalizedLink className="text-soj-accent transition hover:opacity-80" href="/auth/login">
-            {t("problems.signIn")}
-          </LocalizedLink>{" "}
-          {t("problems.signInHint")}
-        </p>
-      ) : null}
-      <SubmissionResultCard state={submissionState} onContinuePolling={() => void continuePolling()} />
-      <RunResultView state={runState} onContinuePolling={() => void continueRunPolling()} />
     </aside>
   );
 });

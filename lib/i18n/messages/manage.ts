@@ -5,8 +5,8 @@ export const manageMessages = {
 
   "manage.title": { en: "Workbench", "zh-CN": "工作台" },
   "manage.description": {
-    en: "Authoring, review, and rejudge surfaces, filtered by the permissions your account holds.",
-    "zh-CN": "出题、审核与重测入口，按当前账号持有的权限展示。",
+    en: "Write problems, review submissions from authors, and track rejudging.",
+    "zh-CN": "维护题库，审核新题，跟踪重测进度。",
   },
 
   "manage.card.authoring.label": { en: "Authoring", "zh-CN": "出题" },
@@ -17,12 +17,12 @@ export const manageMessages = {
   "manage.card.review.label": { en: "Review", "zh-CN": "审核" },
   "manage.card.review.description": {
     en: "Approve problems in the review queue or send them back to the author with a reason.",
-    "zh-CN": "处理审核队列：通过发布，或附原因退回作者修改。",
+    "zh-CN": "审核待发布的题目，或给作者留下修改建议。",
   },
   "manage.card.rejudge.label": { en: "Rejudge", "zh-CN": "重测" },
   "manage.card.rejudge.description": {
     en: "Re-run submissions for a problem and follow the batch progress.",
-    "zh-CN": "按题目重跑提交，并跟踪批次进度。",
+    "zh-CN": "重新评测指定题目的提交，查看批次进度。",
   },
   "manage.contests.createDescription": {
     en: "Create a contest, then edit it or archive it from its contest page.",

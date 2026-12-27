@@ -311,6 +311,13 @@ describe("http adapter", () => {
     });
   });
 
+  it("preserves the account filter and page size when paging submission history", async () => {
+    const fetchMock = vi.fn(async () => Response.json({ data: { items: [], total: 0 }, error: null }));
+    vi.stubGlobal("fetch", fetchMock);
+    await createHttpAdapter().submissions.list({ page: 3, pageSize: 50, userId: 7 });
+    expect(fetchMock).toHaveBeenCalledWith("http://localhost:8080/api/v1/submissions?page=3&page_size=50&user_id=7", { cache: "no-store" });
+  });
+
   it("maps a backend submission page to submission summaries", async () => {
     const fetchMock = vi.fn(async () =>
       Response.json({
